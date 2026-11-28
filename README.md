@@ -65,6 +65,10 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
 - **Desktop widgets**: a clock, the weather (Open-Meteo, by location or a city), Linux's processor
   and memory, and a player for what plays in Android apps (cover, seek bar, controls), added from
   the desktop's menu and dragged anywhere, in the look of the theme
+- **Music**: a music player for the phone's music — albums with covers, artists, all tracks,
+  folders, search, playlists, a queue with shuffle and repeat; plays on in the background with
+  Android's media notification, the lock screen and headset buttons; audio files from Files play
+  in it, and the player widget shows and opens it
 - **Themes** (Settings → Desktop → Theme): Modern (dark, translucent); Classic — gray 3D windows,
   menus and controls, its own colour icons, no shadows, blur or animations; Soft — light windows,
   centered titles, round title buttons, a dark taskbar; Glossy — blue gradient title bars and

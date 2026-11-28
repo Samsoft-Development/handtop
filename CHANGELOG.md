@@ -7,6 +7,14 @@ dates of the earlier ones are when they were finished.
 
 ### Changes
 
+- A music player, **Music** in Start: the phone's music (Android's media catalog) by albums with
+  covers, artists, all tracks and folders, with search; playlists; a queue with shuffle and
+  repeat; a "Now playing" panel and a bar with the seek bar and the music volume. Music plays on
+  with the window closed, HandTop in the background or the screen off, with Android's media
+  notification, the lock screen and headset buttons; it stops only with Exit in Start or after
+  10 minutes paused with no Music window. Audio files from Files play in it. The player widget
+  shows it (no notification access needed for that) and opens it. Player settings (the gear):
+  all music or only the chosen folders. Built on Media3 (ExoPlayer).
 - Drag and drop works with X11 programs too: drop files from Files or a Wayland program into an
   X11 window (Thunar and other programs running under X11), and drag files out of an X11
   program into Files, a Wayland program or another X11 window.
