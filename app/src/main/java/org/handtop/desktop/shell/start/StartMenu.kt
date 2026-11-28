@@ -21,6 +21,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import androidx.core.view.WindowInsetsCompat
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.EditText
@@ -113,6 +114,8 @@ class StartMenu(private val context: Context, private val actions: Actions) {
     private var shownHeight = 0
     /** Only the search box and the results show: the on-screen keyboard takes half the screen. */
     private var compact = false
+    /** The on-screen keyboard's top on screen while it is up (the menu sits above it), or null. */
+    private var keyboardTop: Int? = null
     private val hiddenWhileTyping = ArrayList<View>()
     private var swallowUp = -1
 
@@ -185,6 +188,21 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             addView(mainColumn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         }
         keys.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The menu is the on-screen keyboard's target, so it surely hears about the keyboard; the
+        // desktop under it tells too (onKeyboard). Here the keyboard's top is only known while it
+        // overlaps the menu: the part it covers, up from the menu's bottom.
+        keys.setOnApplyWindowInsetsListener { v, insets ->
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(insets, v)
+            val visible = compat.isVisible(WindowInsetsCompat.Type.ime())
+            val covered = compat.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val top = if (visible && covered > 0) {
+                val at = IntArray(2)
+                v.getLocationOnScreen(at)
+                at[1] + v.height - covered
+            } else null
+            v.post { keyboard(visible, top) }
+            v.onApplyWindowInsets(insets)
+        }
         // Something other than the search box holds the focus: no keyboard pops up on its own.
         content.isFocusableInTouchMode = true
 
@@ -217,26 +235,45 @@ class StartMenu(private val context: Context, private val actions: Actions) {
     }
 
     /**
-     * The on-screen keyboard came up ([visible], covering [coverPx] of the window's bottom) or
-     * went away. While it is up the menu keeps only the search box and the results, above it.
+     * The desktop's view of the on-screen keyboard: up ([visible], covering [coverPx] of the
+     * desktop window's bottom) or gone.
      */
     fun onKeyboard(visible: Boolean, coverPx: Int) {
-        if (!popup.isShowing || visible == compact) return
         val root = desktop ?: return
-        compact = visible
-        hiddenWhileTyping.forEach { it.visibility = if (visible) View.GONE else View.VISIBLE }
+        val desk = IntArray(2)
+        root.getLocationOnScreen(desk)
+        keyboard(visible, if (visible && coverPx > 0) desk[1] + root.height - coverPx else null)
+    }
+
+    /**
+     * The on-screen keyboard is up with its top at [top] on screen (null: not known from this
+     * report), or gone. While it is up the menu keeps only the search box and the results, above
+     * it, and follows it when it grows or shrinks (a suggestion strip).
+     */
+    private fun keyboard(visible: Boolean, top: Int?) {
+        if (!popup.isShowing) return
+        val root = desktop ?: return
         if (!visible) {
+            if (!compact) return
+            compact = false
+            keyboardTop = null
+            hiddenWhileTyping.forEach { it.visibility = View.VISIBLE }
             popup.update(shownX, shownFromBottom, popup.width, shownHeight)
             return
         }
+        val newTop = top ?: keyboardTop ?: return
+        if (compact && newTop == keyboardTop) return
+        compact = true
+        keyboardTop = newTop
+        hiddenWhileTyping.forEach { it.visibility = View.GONE }
         val desk = IntArray(2)
         root.getLocationOnScreen(desk)
         val frame = Rect()
         root.getWindowVisibleDisplayFrame(frame)
-        val gap = context.dpi(6)
-        val bottom = desk[1] + root.height - coverPx - gap
-        val top = maxOf(frame.top, desk[1]) + gap
-        popup.update(shownX, coverPx + gap, popup.width, (bottom - top).coerceAtLeast(programRowPx * 3))
+        val (fromBottom, height) = StartRules.aboveKeyboard(
+            desk[1] + root.height, newTop, maxOf(frame.top, desk[1]), context.dpi(6), programRowPx * 3,
+        )
+        popup.update(shownX, fromBottom, popup.width, height)
     }
 
     fun dismiss() = popup.dismiss()
@@ -284,14 +321,22 @@ class StartMenu(private val context: Context, private val actions: Actions) {
         }, "start-scan").start()
     }
 
-    /** New programs read: lists rebuilt in place, the page (if it still exists) and the search kept. */
+    /**
+     * Programs read again: the same ones only get their new icons; otherwise the lists are rebuilt
+     * in place, keeping the page (if it still exists), the search, the highlight and the scroll.
+     */
     private fun refresh(found: List<LinuxApp>) {
+        if (scanned && found == apps) {
+            adapter.notifyDataSetChanged()
+            return
+        }
         apps = found
         scanned = true
         sections = StartCatalog.sections(apps)
+        val before = page
         page = StartCatalog.keepPage(page, sections.keys)
         rebuildSections()
-        rebuildPrograms()
+        rebuildPrograms(resetScroll = page != before)
     }
 
     private fun favoriteItems() = StartCatalog.resolve(StartLists.favorites(context), apps)
@@ -300,8 +345,12 @@ class StartMenu(private val context: Context, private val actions: Actions) {
 
     private fun query() = search.text.toString()
 
-    /** The right column for the page, or the search results. */
-    private fun rebuildPrograms() {
+    /**
+     * The right column for the page, or the search results: from its top ([resetScroll]: a new
+     * page or search), or where it was, the highlighted program still highlighted.
+     */
+    private fun rebuildPrograms(resetScroll: Boolean = true) {
+        val highlighted = (rows.getOrNull(highlight) as? Row.Program)?.item?.key
         val q = query()
         val loading = !scanned
         rows = if (q.isNotBlank()) {
@@ -320,9 +369,9 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             }
             is StartPage.Section -> sections[p.section].orEmpty().map { Row.Program(StartItem.Linux(it)) }
         }
-        highlight = -1
+        highlight = if (resetScroll) -1 else StartRules.highlightAfter(highlighted, rows.map { (it as? Row.Program)?.item?.key })
         adapter.notifyDataSetChanged()
-        programs.setSelection(0)
+        if (resetScroll) programs.setSelection(0)
     }
 
     // ---- the left column ----
@@ -442,7 +491,7 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             MenuEntry(context.getString(R.string.shortcut_open)) { open(item) },
             MenuEntry(context.getString(if (pinned) R.string.start_unpin else R.string.start_pin)) {
                 if (pinned) StartLists.unpin(context, item.key) else StartLists.pin(context, item.key)
-                rebuildPrograms()
+                rebuildPrograms(resetScroll = false)
             },
             MenuEntry(context.getString(R.string.shortcut_add), R.drawable.ic_home) {
                 when (item) {
@@ -651,19 +700,30 @@ class StartMenu(private val context: Context, private val actions: Actions) {
                 if (inSections) movePage(-1) else moveHighlight(-1)
                 true
             }
-            // Left and right go between the columns while nothing is typed; with text they move the cursor.
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (empty && !inSections) {
-                inSections = true
-                highlight = -1
-                adapter.notifyDataSetChanged()
-                true
-            } else false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (empty && inSections) {
-                inSections = false
-                moveHighlight(1)
-                true
-            } else false
-            else -> false
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val left = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                val cursor = if (left) search.selectionStart else search.selectionEnd
+                when (StartRules.horizontalArrow(query(), cursor, left, inSections)) {
+                    Arrow.SWITCH_COLUMN -> {
+                        inSections = left
+                        if (left) {
+                            highlight = -1
+                            adapter.notifyDataSetChanged()
+                        } else moveHighlight(1)
+                        true
+                    }
+                    Arrow.MOVE_CURSOR -> {
+                        if (!search.hasFocus()) search.requestFocus()
+                        false // the search box moves its cursor
+                    }
+                    Arrow.IGNORE -> true
+                }
+            }
+            else -> {
+                // Typing always goes to the search box, wherever the focus went.
+                if (event.isPrintingKey && !search.hasFocus()) search.requestFocus()
+                false
+            }
         }
         if (handled) swallowUp = event.keyCode
         return handled

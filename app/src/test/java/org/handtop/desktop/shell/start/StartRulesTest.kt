@@ -33,4 +33,37 @@ class StartRulesTest {
         assertEquals(EscapeResult.CLEAR_QUERY, StartRules.onEscape("fir"))
         assertEquals(EscapeResult.CLOSE, StartRules.onEscape(""))
     }
+
+    @Test
+    fun arrowsSwitchColumnsOnlyWithoutText() {
+        assertEquals(Arrow.SWITCH_COLUMN, StartRules.horizontalArrow("", 0, left = true, inSections = false))
+        assertEquals(Arrow.IGNORE, StartRules.horizontalArrow("", 0, left = true, inSections = true))
+        assertEquals(Arrow.SWITCH_COLUMN, StartRules.horizontalArrow("", 0, left = false, inSections = true))
+        assertEquals(Arrow.IGNORE, StartRules.horizontalArrow("", 0, left = false, inSections = false))
+    }
+
+    @Test
+    fun arrowsMoveTheCursorButNeverLeaveTheSearch() {
+        assertEquals(Arrow.MOVE_CURSOR, StartRules.horizontalArrow("abc", 3, left = true, inSections = false))
+        assertEquals(Arrow.IGNORE, StartRules.horizontalArrow("abc", 3, left = false, inSections = false))
+        assertEquals(Arrow.IGNORE, StartRules.horizontalArrow("abc", 0, left = true, inSections = false))
+        assertEquals(Arrow.MOVE_CURSOR, StartRules.horizontalArrow("abc", 1, left = false, inSections = false))
+    }
+
+    @Test
+    fun highlightFollowsItsProgram() {
+        assertEquals(2, StartRules.highlightAfter("linux:b", listOf("linux:x", null, "linux:b")))
+        assertEquals(-1, StartRules.highlightAfter("linux:gone", listOf("linux:x", "linux:b")))
+        assertEquals(-1, StartRules.highlightAfter(null, listOf("linux:x")))
+    }
+
+    @Test
+    fun compactMenuSitsAboveTheKeyboard() {
+        // Window bottom 2000, keyboard from 1200 up, room from 100, gaps of 10: 810 above the bottom, 1080 tall.
+        assertEquals(810 to 1080, StartRules.aboveKeyboard(2000, 1200, 100, 10, 120))
+        // A taller keyboard (a suggestion strip): the menu moves up and shrinks.
+        assertEquals(910 to 980, StartRules.aboveKeyboard(2000, 1100, 100, 10, 120))
+        // Hardly any room: never smaller than the minimum.
+        assertEquals(1960 to 120, StartRules.aboveKeyboard(2000, 50, 100, 10, 120))
+    }
 }

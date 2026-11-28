@@ -115,11 +115,11 @@ object Shortcuts {
     }
 
     /** Puts HandTop's removed shortcuts back, in their usual order, before the user's own. */
-    fun restoreBuiltIns(context: Context) {
-        val list = load(context)
-        val builtIns = BUILT_IN.map { Shortcut.BuiltIn(it) }
-        save(context, builtIns + list.filter { it !is Shortcut.BuiltIn })
-    }
+    fun restoreBuiltIns(context: Context) = save(context, restored(load(context)))
+
+    /** [list] with HandTop's usual shortcuts put back first. */
+    internal fun restored(list: List<Shortcut>): List<Shortcut> =
+        BUILT_IN.map { Shortcut.BuiltIn(it) } + list.filter { it !is Shortcut.BuiltIn || it.id !in BUILT_IN }
 
     private fun same(a: Shortcut, b: Shortcut) = when {
         a is Shortcut.BuiltIn && b is Shortcut.BuiltIn -> a.id == b.id
