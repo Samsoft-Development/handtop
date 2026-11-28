@@ -1,6 +1,8 @@
 package org.handtop.desktop.music
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +31,13 @@ class MusicRulesTest {
         assertFalse(MusicRules.isPlayable("audio/x-scpls"))
         assertFalse(MusicRules.isPlayable("audio/midi"))
         assertFalse(MusicRules.isPlayable("video/mp4"))
+    }
+
+    @Test
+    fun withoutAccessTheSavedQueueIsNotChecked() {
+        // Without the permission Android answers with HandTop's own rows only: no proof a file is gone.
+        assertNull(MusicRules.knownUris(hasAccess = false, loaded = emptyList()))
+        assertNull(MusicRules.knownUris(hasAccess = true, loaded = null))
+        assertEquals(setOf("a"), MusicRules.knownUris(hasAccess = true, loaded = listOf("a")))
     }
 }

@@ -127,13 +127,16 @@ class MusicService : MediaSessionService() {
     /** The saved queue without the files that are gone, as items. Worker thread. */
     private fun loadSaved(context: Context): Saved? {
         val saved = MusicPrefs.queue(context) ?: return null
-        val library = MediaStoreReader.load(context)?.associateBy { it.uri }
+        val tracks = MediaStoreReader.load(context)
+        val library = tracks?.associateBy { it.uri }
+        // Without the permission Android shows HandTop none of the music: nothing is checked.
+        val known = MusicRules.knownUris(MediaStoreReader.hasAccess(context), tracks?.map { it.uri })
         val queue = saved.keep { uri ->
             when {
                 uri.startsWith("file:") -> File(Uri.parse(uri).path.orEmpty()).exists()
-                // No access to check: keep it; the player skips what it cannot open.
-                library == null -> true
-                else -> uri in library
+                // Nothing to check against: keep it; the player skips what it cannot open.
+                known == null -> true
+                else -> uri in known
             }
         } ?: return null
         val items = queue.uris.map { uri ->

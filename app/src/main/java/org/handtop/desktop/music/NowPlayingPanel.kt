@@ -93,6 +93,7 @@ class QueueView(context: Context) : ListView(context) {
         setOnItemClickListener { _, _, position, _ ->
             player?.let {
                 it.seekTo(order[position], 0)
+                if (it.playbackState == Player.STATE_IDLE) it.prepare()
                 it.play()
             }
         }
@@ -264,7 +265,7 @@ class QueueView(context: Context) : ListView(context) {
             artist.text = meta.artist ?: context.getString(R.string.music_unknown_artist)
             background = if (playing) ColorDrawable(Palette.SELECTION) else null
             title.setTextColor(if (playing) Palette.SELECTION_TEXT else Palette.TEXT)
-            artist.setTextColor(if (playing && Themes.current.bevelled) Palette.SELECTION_TEXT else Palette.TEXT_DIM)
+            artist.setTextColor(if (playing) Palette.SELECTION_TEXT else Palette.TEXT_DIM)
             mark.visibility = if (playing) VISIBLE else INVISIBLE
             if (playing) mark.setGlyph(R.drawable.player_play, if (Themes.current.bevelled) Palette.SELECTION_TEXT else Palette.ACCENT)
         }

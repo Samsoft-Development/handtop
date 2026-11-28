@@ -32,12 +32,12 @@ object MediaStoreReader {
         columns += listOf(Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID, Media.DURATION, Media.DATE_ADDED, Media.DISPLAY_NAME)
         if (Build.VERSION.SDK_INT >= 30) columns += listOf(Media.ALBUM_ARTIST, Media.CD_TRACK_NUMBER, Media.DISC_NUMBER) else columns += Media.TRACK
         if (Build.VERSION.SDK_INT >= 29) columns += listOf(Media.RELATIVE_PATH, Media.VOLUME_NAME) else columns += Media.DATA
-        val cursor = try {
-            context.contentResolver.query(AUDIO, columns.toTypedArray(), "${Media.IS_MUSIC} != 0", null, null)
-        } catch (e: SecurityException) {
-            return null
-        } ?: return null
-        return cursor.use { readRows(it) }
+        // A refused or failing catalog is no music now, never a crash (this runs on a worker).
+        return try {
+            context.contentResolver.query(AUDIO, columns.toTypedArray(), "${Media.IS_MUSIC} != 0", null, null)?.use { readRows(it) }
+        } catch (e: RuntimeException) {
+            null
+        }
     }
 
     private fun readRows(c: Cursor): List<Track> {

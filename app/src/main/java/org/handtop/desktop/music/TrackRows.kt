@@ -204,7 +204,7 @@ private class TrackView(context: Context) : LinearLayout(context) {
             },
         )
         title.setTypeface(null, if (playing) Typeface.BOLD else Typeface.NORMAL)
-        val minor = if (picked && Themes.current.bevelled) Palette.SELECTION_TEXT else Palette.TEXT_DIM
+        val minor = if (picked) Palette.SELECTION_TEXT else Palette.TEXT_DIM
         for (v in listOf(number, artist, album, length)) v.setTextColor(minor)
         number.visibility = if (row.numbered) VISIBLE else GONE
         if (row.numbered) number.text = if (t.number > 0) t.number.toString() else ""
@@ -287,7 +287,7 @@ private fun markRow(row: View, mark: ImageView, playing: Boolean, picked: Boolea
         }
         playing -> {
             mark.visibility = View.VISIBLE
-            mark.setGlyph(R.drawable.player_play, if (picked && Themes.current.bevelled) Palette.SELECTION_TEXT else Palette.ACCENT)
+            mark.setGlyph(R.drawable.player_play, if (picked) Palette.SELECTION_TEXT else Palette.ACCENT)
         }
         else -> mark.visibility = View.INVISIBLE
     }

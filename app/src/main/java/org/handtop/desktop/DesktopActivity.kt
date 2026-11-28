@@ -367,6 +367,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         startMenu?.dismiss()
         // Sessions stay alive in TermSessions; just drop references to this activity's views.
         TermSessions.hosts.forEach { it.ui = null }
+        // The Music window holds listeners on the player and Android's catalog: drop them with the
+        // activity (the music plays on; a re-created activity opens the window again).
+        area.windows.filter { it.content is MusicContent }.forEach { it.content.onClosed() }
         super.onDestroy()
     }
 

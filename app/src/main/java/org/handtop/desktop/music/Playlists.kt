@@ -77,11 +77,12 @@ object Playlists {
     }
 
     /**
-     * The library's track for [entry]: by id while it is still the same file, else by folder and
-     * file name, else the one track with the same title and length. Null = not found.
+     * The library's track for [entry]: by id while it is still the same file (folder and name:
+     * Android renumbers its catalog, and "01.mp3" is in many albums), else by folder and file
+     * name, else the one track with the same title and length. Null = not found.
      */
     fun resolve(entry: PlaylistEntry, library: Library): Track? {
-        library.track(entry.id)?.let { if (it.fileName == entry.fileName) return it }
+        library.track(entry.id)?.let { if (it.fileName == entry.fileName && it.folder == entry.folder) return it }
         library.track(entry.folder, entry.fileName)?.let { return it }
         return library.tracks
             .filter { it.title == entry.title && abs(it.durationMs - entry.durationMs) <= DURATION_SLACK_MS }
@@ -103,6 +104,18 @@ object Playlists {
         return p.copy(entries = list)
     }
 
+    /**
+     * Moves the entries at [indices] (in their order) to before the entry now at [to], or to the
+     * end ([to] = size). Dropped onto one of themselves: nothing changes.
+     */
+    fun moveAll(p: Playlist, indices: Set<Int>, to: Int): Playlist {
+        if (to in indices || indices.isEmpty()) return p
+        val moved = p.entries.filterIndexed { i, _ -> i in indices }
+        val rest = p.entries.filterIndexed { i, _ -> i !in indices }
+        val at = (to - indices.count { it < to }).coerceIn(0, rest.size)
+        return p.copy(entries = rest.take(at) + moved + rest.drop(at))
+    }
+
     fun removeAt(p: Playlist, indices: Set<Int>): Playlist =
         p.copy(entries = p.entries.filterIndexed { i, _ -> i !in indices })
 }
@@ -110,12 +123,13 @@ object Playlists {
 /** Playlists on disk. Call off the main thread. */
 class PlaylistStore(private val file: File) {
 
-    fun load(): List<Playlist> {
+    /** The playlists; null when the file is there but cannot be read now (it must not be overwritten). */
+    fun load(): List<Playlist>? {
         if (!file.exists()) return emptyList()
         val text = try {
             file.readText()
         } catch (e: IOException) {
-            return emptyList()
+            return null
         }
         Playlists.parse(text)?.let { return it }
         // Keep a broken file aside instead of overwriting the user's playlists on the next save.

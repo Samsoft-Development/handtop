@@ -54,6 +54,14 @@ class PlaylistsTest {
     }
 
     @Test
+    fun idMatchNeedsTheSameFolder() {
+        // Android renumbered: id 5 is now another album's "01.mp3"; the entry's own file is id 9.
+        val other = t(5, "x", folder = "Music/B", file = "01.mp3")
+        val own = t(9, "y", folder = "Music/A", file = "01.mp3")
+        assertEquals(own, Playlists.resolve(entry(5, "Music/A", "01.mp3", "y"), Library(listOf(other, own))))
+    }
+
+    @Test
     fun resolveByTitleAndDuration() {
         val found = t(7, "Song", folder = "Music/New", file = "y.mp3", durationMs = 180_000)
         val lib = Library(listOf(found))
@@ -93,6 +101,22 @@ class PlaylistsTest {
     }
 
     @Test
+    fun moveSeveral() {
+        val p = Playlists.add(Playlist("p", "P", emptyList()), listOf(t(1, "a"), t(2, "b"), t(3, "c"), t(4, "d")))
+        assertEquals(listOf(2L, 4L, 1L, 3L), Playlists.moveAll(p, setOf(0, 2), 4).entries.map { it.id })
+        assertEquals(listOf(3L, 4L, 1L, 2L), Playlists.moveAll(p, setOf(2, 3), 0).entries.map { it.id })
+        assertEquals(listOf(3L, 1L, 2L, 4L), Playlists.moveAll(p, setOf(0, 1), 3).entries.map { it.id })
+        assertEquals(p, Playlists.moveAll(p, setOf(1, 2), 2))
+    }
+
+    @Test
+    fun unreadableStoreIsNull() {
+        val dir = File(tmp.root, "playlists.json").apply { mkdirs() }
+        assertNull(PlaylistStore(dir).load())
+        assertTrue(dir.isDirectory)
+    }
+
+    @Test
     fun storeSavesAndLoads() {
         val file = File(tmp.root, "music/playlists.json")
         val store = PlaylistStore(file)
@@ -100,18 +124,18 @@ class PlaylistsTest {
         store.save(list)
         assertEquals(list, store.load())
         store.save(list + Playlist("p2", "Два", emptyList()))
-        assertEquals(2, store.load().size)
+        assertEquals(2, store.load()!!.size)
         assertFalse(File(tmp.root, "music/playlists.json.tmp").exists())
     }
 
     @Test
-    fun missingStoreIsEmpty() = assertTrue(PlaylistStore(File(tmp.root, "none/playlists.json")).load().isEmpty())
+    fun missingStoreIsEmpty() = assertTrue(PlaylistStore(File(tmp.root, "none/playlists.json")).load()!!.isEmpty())
 
     @Test
     fun brokenStoreLoadsEmptyAndKeepsTheFile() {
         val file = File(tmp.root, "playlists.json")
         file.writeText("garbage")
-        assertTrue(PlaylistStore(file).load().isEmpty())
+        assertTrue(PlaylistStore(file).load()!!.isEmpty())
         assertEquals("garbage", File(tmp.root, "playlists.json.bad").readText())
     }
 }

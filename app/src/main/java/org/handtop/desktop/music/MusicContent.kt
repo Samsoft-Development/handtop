@@ -137,6 +137,8 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
 
     private val store = PlaylistStore(File(context.filesDir, "music/playlists.json"))
     private var playlists: List<Playlist> = emptyList()
+    /** The playlists file was read: before that (or if it cannot be read) nothing is written over it. */
+    private var playlistsLoaded = false
 
     /** Picked rows (positions in the list); like Files: Ctrl, Shift, a long press. */
     private val selection = FileSelection<Int>()
@@ -300,6 +302,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     }
 
     override fun onClosed() {
+        if (closed) return
         closed = true
         main.removeCallbacksAndMessages(null)
         observer?.let { MediaStoreReader.unobserve(context, it) }
@@ -550,8 +553,9 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         is MusicPage.Album -> albumRows(library.album(p.id))
         is MusicPage.Artist -> artistRows(library.artist(p.name))
         is MusicPage.Folder -> folderRows(library.folder(p.path))
+        // A playlist finds its tracks in all music, whatever folders the library shows.
         is MusicPage.Playlist -> playlists.firstOrNull { it.id == p.id }?.let { playlist ->
-            PlaylistPage.rows(context, playlist, library) { playable ->
+            PlaylistPage.rows(context, playlist, everything) { playable ->
                 header(playlist.name, MusicLabels.tracksAndTime(context, playable), play = playable)
             }
         } ?: emptyList()
@@ -815,7 +819,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
 
     /** The library's track behind a queue item's URI. */
     private fun trackOf(uri: String): Track? =
-        uri.substringAfterLast('/').toLongOrNull()?.let { library.track(it) }?.takeIf { it.uri == uri }
+        uri.substringAfterLast('/').toLongOrNull()?.let { everything.track(it) }?.takeIf { it.uri == uri }
 
     /** Plays [tracks] from [index]; [shuffle] sets the mode (null keeps it). */
     private fun play(tracks: List<Track>, index: Int, shuffle: Boolean? = null) =
@@ -909,7 +913,8 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         worker.execute {
             val loaded = store.load()
             main.post {
-                if (closed) return@post
+                if (closed || loaded == null) return@post
+                playlistsLoaded = true
                 playlists = loaded
                 buildSections()
                 if (page is MusicPage.Playlist) render(keepScroll = true)
@@ -919,6 +924,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
 
     /** Shows [list] at once and writes it to disk in the background. */
     private fun savePlaylists(list: List<Playlist>) {
+        if (!playlistsLoaded) return
         playlists = list
         buildSections()
         if (page is MusicPage.Playlist) render(keepScroll = true)
@@ -978,10 +984,16 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         }
         val rows = chosenRows(position)
         val tracks = rows.filterIsInstance<MusicRow.TrackLine>().map { it.track }
-        // One entry of the playlist shown can be moved inside it.
+        // Entries of the playlist shown move inside it.
         val shown = page as? MusicPage.Playlist
-        val entry = (rows.singleOrNull() as? MusicRow.TrackLine)?.entryIndex ?: (rows.singleOrNull() as? MusicRow.Missing)?.entryIndex ?: -1
-        val fromPlaylist = if (shown != null && entry >= 0) shown.id to entry else null
+        val entries = rows.mapNotNull {
+            when (it) {
+                is MusicRow.TrackLine -> it.entryIndex
+                is MusicRow.Missing -> it.entryIndex
+                else -> null
+            }
+        }.filter { it >= 0 }
+        val fromPlaylist = if (shown != null && entries.isNotEmpty()) shown.id to entries else null
         if (tracks.isEmpty() && fromPlaylist == null) return
         longPressed = false
         dragging = true
@@ -1012,8 +1024,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
                 }
                 val from = drag.fromPlaylist
                 if (from != null && from.first == shown.id) {
-                    val to = if (at > from.second) at - 1 else at
-                    if (to != from.second) editPlaylist(shown.id) { Playlists.move(it, from.second, to.coerceAtMost(it.entries.size - 1)) }
+                    editPlaylist(shown.id) { Playlists.moveAll(it, from.second.toSet(), at) }
                 } else if (drag.tracks.isNotEmpty()) {
                     editPlaylist(shown.id) { Playlists.add(it, drag.tracks, at) }
                 }
@@ -1043,18 +1054,31 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         }
     }
 
-    /** A narrow window's sections: the sidebar's rows as a menu. */
+    /** A narrow window's sections: the sidebar's rows ([MusicSections]) as a menu. */
     private fun sectionsMenu(x: Float, y: Float) {
         val entries = ArrayList<MenuEntry?>()
-        entries += MenuEntry(context.getString(R.string.music_albums)) { showSection(MusicPage.Albums) }
-        entries += MenuEntry(context.getString(R.string.music_artists)) { showSection(MusicPage.Artists) }
-        entries += MenuEntry(context.getString(R.string.music_all_tracks)) { showSection(MusicPage.Tracks) }
-        if (library.folders.isNotEmpty()) {
-            entries += null
-            for (root in library.folders) entries += MenuEntry(root.name, R.drawable.ic_folder) { showSection(MusicPage.Folder(root.path)) }
+        var group: Class<*>? = null
+        for (item in MusicSections.of(playlists, library.folders)) {
+            val kind = if (item is MusicSections.Item.NewPlaylist) MusicSections.Item.PlaylistRow::class.java else item.javaClass
+            if (group != null && kind != group) entries += null
+            group = kind
+            entries += when (item) {
+                is MusicSections.Item.Page -> MenuEntry(pageLabel(item.page)) { showSection(item.page) }
+                is MusicSections.Item.PlaylistRow -> MenuEntry(item.playlist.name) { showSection(MusicPage.Playlist(item.playlist.id)) }
+                MusicSections.Item.NewPlaylist -> MenuEntry(context.getString(R.string.music_new_playlist)) { newPlaylist() }
+                is MusicSections.Item.FolderRow -> MenuEntry(item.node.name, R.drawable.ic_folder) { showSection(MusicPage.Folder(item.node.path)) }
+            }
         }
         showPopupMenu(this, x, y, entries)
     }
+
+    private fun pageLabel(p: MusicPage): String = context.getString(
+        when (p) {
+            MusicPage.Artists -> R.string.music_artists
+            MusicPage.Tracks -> R.string.music_all_tracks
+            else -> R.string.music_albums
+        },
+    )
 
     // ---- search ----
 

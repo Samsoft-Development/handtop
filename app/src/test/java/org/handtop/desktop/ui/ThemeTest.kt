@@ -293,6 +293,19 @@ class ThemeTest {
         }
     }
 
+    @Test
+    fun musicPickedRowsAndTogglesRead() {
+        for (t in listOf(ModernTheme, ClassicTheme, SoftTheme, GlossyTheme)) {
+            val c = t.colors
+            // A picked row: all its text in the selection text colour, on the list.
+            assertReadable("${t.id} picked row", c.selectionText, over(c.selection, if (t.bevelled) c.field else c.windowBg))
+            // The current row of "Up next", on the panel.
+            assertReadable("${t.id} current queue row", c.selectionText, over(c.selection, if (t.bevelled) c.field else c.sidebarBg))
+            // Shuffle / repeat when on: a glyph on a selection chip in the bar.
+            assertReadable("${t.id} toggle on", if (t.bevelled) c.selectionText else c.accent, over(c.selection, c.barBg), 3.0)
+        }
+    }
+
     // ---- readability (WCAG 2 contrast) ----
 
     /** Relative luminance of an opaque ARGB colour. */

@@ -96,7 +96,7 @@
 
         <!-- A play button (headset, Bluetooth) after the player has stopped resumes the saved queue. -->
         <receiver
-            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:name=".music.MusicButtonReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

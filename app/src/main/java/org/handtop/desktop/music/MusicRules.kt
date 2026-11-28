@@ -24,6 +24,12 @@ object MusicRules {
      */
     fun acceptsItems(controllerPackage: String, ownPackage: String): Boolean = controllerPackage == ownPackage
 
+    /**
+     * The URIs known to exist, for checking a saved queue: null (check nothing) without the
+     * permission, as Android then answers with HandTop's own rows only, or when nothing was read.
+     */
+    fun knownUris(hasAccess: Boolean, loaded: List<String>?): Set<String>? = if (hasAccess) loaded?.toSet() else null
+
     /** True for audio files the player opens (not playlists, not MIDI). */
     fun isPlayable(mime: String): Boolean = mime.startsWith("audio/") && mime !in NOT_PLAYABLE
 }

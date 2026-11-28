@@ -33,7 +33,9 @@ import org.handtop.desktop.ui.Bevel
 import org.handtop.desktop.ui.Palette
 import org.handtop.desktop.ui.Themes
 import org.handtop.desktop.ui.bevel
+import org.handtop.desktop.ui.dp
 import org.handtop.desktop.ui.dpi
+import org.handtop.desktop.ui.roundedRect
 import org.handtop.desktop.ui.selectableBackground
 import org.handtop.desktop.ui.setGlyph
 import org.handtop.desktop.widgets.media.MediaTime
@@ -70,7 +72,7 @@ class PlayerBar(context: Context, private val covers: CoverLoader, private val o
     }
 
     private val shuffle = glyphButton(R.drawable.player_shuffle, R.string.player_shuffle) { player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
-    private val previous = glyphButton(R.drawable.player_prev, R.string.player_previous) { player?.seekToPrevious() }
+    private val previous = glyphButton(R.drawable.player_prev, R.string.player_previous) { player?.let { skip(it, forward = false) } }
     private val playGlyph = ImageView(context).apply { setColorFilter(0xFFFFFFFF.toInt()) }
     private val playPause = FrameLayout(context).apply {
         background = GradientDrawable().apply {
@@ -83,7 +85,7 @@ class PlayerBar(context: Context, private val covers: CoverLoader, private val o
         addView(playGlyph, FrameLayout.LayoutParams(dpi(24), dpi(24), Gravity.CENTER))
         setOnClickListener { player?.let { Util.handlePlayPauseButtonAction(it) } }
     }
-    private val next = glyphButton(R.drawable.player_next, R.string.player_next) { player?.seekToNext() }
+    private val next = glyphButton(R.drawable.player_next, R.string.player_next) { player?.let { skip(it, forward = true) } }
     private val repeat = glyphButton(R.drawable.player_repeat, R.string.player_repeat) {
         player?.let {
             it.repeatMode = when (it.repeatMode) {
@@ -208,12 +210,11 @@ class PlayerBar(context: Context, private val covers: CoverLoader, private val o
             v.alpha = if (empty) 0.4f else 1f
         }
         playGlyph.setImageResource(if (p == null || Util.shouldShowPlayButton(p)) R.drawable.player_play else R.drawable.player_pause)
-        val on = Palette.ACCENT
-        val off = Palette.TEXT_SOFT
-        shuffle.setGlyph(R.drawable.player_shuffle, if (p?.shuffleModeEnabled == true) on else off)
-        repeat.setGlyph(
+        toggle(shuffle, R.drawable.player_shuffle, p?.shuffleModeEnabled == true)
+        toggle(
+            repeat,
             if (p?.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.player_repeat_one else R.drawable.player_repeat,
-            if (p != null && p.repeatMode != Player.REPEAT_MODE_OFF) on else off,
+            p != null && p.repeatMode != Player.REPEAT_MODE_OFF,
         )
         val meta = p?.mediaMetadata ?: MediaMetadata.EMPTY
         infoTitle.text = if (empty) context.getString(R.string.widget_player_nothing) else meta.title ?: meta.displayTitle ?: ""
@@ -229,6 +230,24 @@ class PlayerBar(context: Context, private val covers: CoverLoader, private val o
         refreshVolume()
         main.removeCallbacks(tick)
         if (p?.isPlaying == true && isShown) main.postDelayed(tick, TICK_MS)
+    }
+
+    /** Next or previous; after the player stopped on an error, it starts again. */
+    private fun skip(p: Player, forward: Boolean) {
+        if (forward) p.seekToNext() else p.seekToPrevious()
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+    }
+
+    /** Shuffle or repeat: when on, a glyph on a selection chip (a colour change alone is lost in Classic). */
+    private fun toggle(button: ImageButton, @DrawableRes icon: Int, on: Boolean) {
+        val bevelled = Themes.current.bevelled
+        button.setGlyph(icon, if (!on) Palette.TEXT_SOFT else if (bevelled) Palette.SELECTION_TEXT else Palette.ACCENT)
+        button.background = when {
+            on && bevelled -> ColorDrawable(Palette.SELECTION)
+            on -> roundedRect(Palette.SELECTION, dp(8f))
+            bevelled -> Themes.current.toolButton(context)
+            else -> context.selectableBackground(borderless = true)
+        }
     }
 
     private fun refreshTime() {

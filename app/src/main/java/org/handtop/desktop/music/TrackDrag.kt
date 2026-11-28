@@ -13,9 +13,9 @@ import org.handtop.desktop.ui.dpi
 
 /**
  * What is dragged in the Music window (a drag's local state): [tracks]; from the queue, the
- * position [fromQueue]; from a playlist, its id and the entry's position [fromPlaylist].
+ * position [fromQueue]; from a playlist, its id and the entries' positions [fromPlaylist].
  */
-class TrackDrag(val tracks: List<Track>, val fromQueue: Int? = null, val fromPlaylist: Pair<String, Int>? = null)
+class TrackDrag(val tracks: List<Track>, val fromQueue: Int? = null, val fromPlaylist: Pair<String, List<Int>>? = null)
 
 /** What follows the pointer: a note and the track's title (or how many), above the finger. */
 class TrackDragShadow(private val context: Context, private val label: String) : View.DragShadowBuilder() {
