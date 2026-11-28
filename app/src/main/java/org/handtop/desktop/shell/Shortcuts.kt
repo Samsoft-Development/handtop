@@ -34,8 +34,13 @@ object Shortcuts {
     const val ANDROID_TERMINAL = "android_terminal"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val MUSIC = "music"
 
+    /** HandTop's windows on a fresh desktop, and the ones "restore" brings back. */
     val BUILT_IN = listOf(LINUX_TERMINAL, LINUX_APPS, FILES, ANDROID_TERMINAL, SETTINGS, ABOUT)
+
+    /** HandTop's windows a saved desktop may hold: the defaults and the ones only added by hand (Music). */
+    val ADDABLE = BUILT_IN + MUSIC
 
     private const val PREFS = "desktop"
     private const val KEY = "shortcuts"
@@ -138,8 +143,8 @@ object Shortcuts {
         }
     }
 
-    private fun fromJson(json: JSONObject): Shortcut? = when (json.optString("type")) {
-        "builtin" -> json.optString("id").takeIf { it in BUILT_IN }?.let { Shortcut.BuiltIn(it) }
+    internal fun fromJson(json: JSONObject): Shortcut? = when (json.optString("type")) {
+        "builtin" -> json.optString("id").takeIf { it in ADDABLE }?.let { Shortcut.BuiltIn(it) }
         "linux" -> Shortcut.LinuxProgram(json.getString("id"), json.optString("name"))
         "folder" -> Shortcut.Folder(json.getString("path"), json.optString("name"))
         else -> null

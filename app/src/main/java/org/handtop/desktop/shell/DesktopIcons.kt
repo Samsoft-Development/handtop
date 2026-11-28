@@ -468,6 +468,7 @@ class DesktopIcons(
             Shortcuts.FILES -> R.drawable.ic_files to R.string.app_files
             Shortcuts.ANDROID_TERMINAL -> R.drawable.ic_terminal to R.string.app_terminal_android
             Shortcuts.SETTINGS -> R.drawable.ic_settings to R.string.app_settings
+            Shortcuts.MUSIC -> R.drawable.ic_music to R.string.music_title
             else -> R.drawable.ic_info to R.string.app_about
         }
     }

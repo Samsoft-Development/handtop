@@ -441,6 +441,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                 Shortcuts.FILES -> openFiles()
                 Shortcuts.ANDROID_TERMINAL -> openAndroidTerminal()
                 Shortcuts.SETTINGS -> openSettings()
+                Shortcuts.MUSIC -> openMusic()
                 else -> openAbout()
             }
             is Shortcut.Folder -> {
