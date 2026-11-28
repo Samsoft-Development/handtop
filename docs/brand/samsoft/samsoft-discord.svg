@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- SamSoft Discord icon: the mark on black, sized for the round crop. -->
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dadada"/></linearGradient>
+    <linearGradient id="t" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#b9b9b9"/><stop offset="1" stop-color="#7d7d7d"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5e5e5e"/><stop offset="1" stop-color="#2e2e2e"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000"/>
+  <g transform="translate(271.446 193.217) scale(1.956) translate(-133 -93)">
+    <path d="M133 119 L159 93 L379 93 L353 119 Z" fill="url(#t)"/>
+    <path d="M189 241 L215 215 L379 215 L353 241 Z" fill="url(#t)"/>
+    <path d="M133 339 L159 313 L215 313 L189 339 Z" fill="url(#t)"/>
+    <path d="M189 363 L215 337 L323 337 L297 363 Z" fill="url(#t)"/>
+    <path d="M353 119 L379 93 L379 173 L353 199 Z" fill="url(#r)"/>
+    <path d="M189 175 L215 149 L215 215 L189 241 Z" fill="url(#r)"/>
+    <path d="M189 339 L215 313 L215 337 L189 363 Z" fill="url(#r)"/>
+    <path d="M353 241 L379 215 L379 393 L353 419 Z" fill="url(#r)"/>
+    <path d="M133 119 H353 V199 H297 V175 H189 V241 H353 V419 H133 V339 H189 V363 H297 V297 H133 Z" fill="url(#f)"/>
+  </g>
+</svg>
