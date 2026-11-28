@@ -387,4 +387,5 @@
     <string name="music_remove_from_playlist">Remove from playlist</string>
     <string name="music_missing">file not found</string>
     <string name="music_playlist_empty">Add tracks from a track\'s menu or drag them here</string>
+    <string name="widget_player_open">Open player</string>
 </resources>

@@ -29,6 +29,23 @@ object MediaPick {
 
     /** The title, or the app's name for a session without one. */
     fun title(title: String?, appName: String): String = title?.takeIf { it.isNotBlank() } ?: appName
+
+    /** What the widget shows: a session, the "notification access" request, or "nothing playing". */
+    enum class State { NO_ACCESS, NOTHING, SHOW }
+
+    /**
+     * Android's sessions ([system], seen with notification access) and HandTop's own player
+     * ([own], seen without it), each once.
+     */
+    fun merge(system: List<SessionInfo>, own: SessionInfo?): List<SessionInfo> =
+        if (own == null || system.any { it.id == own.id }) system else system + own
+
+    /** A session to show whenever there is one; else access first, else nothing playing. */
+    fun state(granted: Boolean, sessions: List<SessionInfo>): State = when {
+        sessions.isNotEmpty() -> State.SHOW
+        !granted -> State.NO_ACCESS
+        else -> State.NOTHING
+    }
 }
 
 /** A session's position and how it is written. */

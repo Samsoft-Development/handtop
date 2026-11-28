@@ -80,4 +80,22 @@ class MediaPickTest {
         assertTrue(MediaTime.canSeek(seekTo or 4L))
         assertFalse(MediaTime.canSeek(0L))
     }
+
+    @Test
+    fun mergeAddsOwnOnce() {
+        val own = SessionInfo("own", "org.handtop.desktop", playing = false)
+        assertEquals(listOf(yt, own), MediaPick.merge(listOf(yt), own))
+        assertEquals(listOf(own, yt), MediaPick.merge(listOf(own, yt), own))
+        assertEquals(listOf(yt), MediaPick.merge(listOf(yt), null))
+    }
+
+    @Test
+    fun ownSessionShowsWithoutAccess() =
+        assertEquals(MediaPick.State.SHOW, MediaPick.state(false, listOf(SessionInfo("own", "org.handtop.desktop", false))))
+
+    @Test
+    fun noAccessAndNothingOwn() = assertEquals(MediaPick.State.NO_ACCESS, MediaPick.state(false, emptyList()))
+
+    @Test
+    fun nothingPlaying() = assertEquals(MediaPick.State.NOTHING, MediaPick.state(true, emptyList()))
 }

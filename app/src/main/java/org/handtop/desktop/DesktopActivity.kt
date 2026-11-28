@@ -630,7 +630,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     }
 
     /** The Music window: one only, raised when it is open already. */
-    fun openMusic() {
+    override fun openMusic() {
         area.windows.firstOrNull { it.content is MusicContent }?.let { area.activate(it); return }
         area.addWindow(DesktopWindow(this, area, MusicContent(this, object : MusicContent.Actions {
             override fun requestAccess(onResult: (Boolean) -> Unit) = requestMusicAccess(onResult)
@@ -679,6 +679,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     }
 
     private fun exitAll() {
+        // "Exit" ends the music too (closing HandTop's window alone does not).
+        MusicPlayback.stop(this)
         area.windows.toList().forEach { area.closeWindow(it) }
         TermSessions.hosts.toList().forEach { it.session.finishIfRunning(); TermSessions.remove(this, it) }
         finishAndRemoveTask()

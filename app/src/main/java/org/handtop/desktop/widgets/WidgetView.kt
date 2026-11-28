@@ -20,6 +20,9 @@ interface WidgetHost {
 
     /** Asks for the approximate location (once, Android's dialog); [onResult] tells whether it is allowed. */
     fun requestLocation(onResult: (Boolean) -> Unit)
+
+    /** The Music window (HandTop's player). */
+    fun openMusic()
 }
 
 /**

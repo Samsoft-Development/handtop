@@ -88,6 +88,14 @@ class PlayerWidget(context: Context, host: WidgetHost) : WidgetView(context, Wid
         setPadding(dpi(10), dpi(4), dpi(10), dpi(4))
         setOnClickListener { openAccessSettings() }
     }
+    private val openPlayer = TextView(context).apply {
+        setText(R.string.widget_player_open)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+        setTextColor(colors.text)
+        background = roundedRect(colors.track, if (Themes.current.roundedCorners) dp(8f) else 0f)
+        setPadding(dpi(10), dpi(4), dpi(10), dpi(4))
+        setOnClickListener { host.openMusic() }
+    }
     private val messageBox = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
@@ -104,7 +112,7 @@ class PlayerWidget(context: Context, host: WidgetHost) : WidgetView(context, Wid
     private var seeking = false
     /** The session a drag on the bar started on: the seek goes there, whatever shows meanwhile. */
     private var seekTarget: MediaController? = null
-    /** Whether notification access was there at the last look: it is watched while shown. */
+    /** Whether Android's sessions were in reach at the last look (notification access): watched while shown. */
     private var granted = false
     private val accessListener: () -> Unit = {
         if (active && Notifications.isAccessGranted(context) != granted) onActive(true)
@@ -146,7 +154,12 @@ class PlayerWidget(context: Context, host: WidgetHost) : WidgetView(context, Wid
 
         messageBox.addView(messageIcon, LinearLayout.LayoutParams(dpi(36), dpi(36)))
         messageBox.addView(message.apply { gravity = Gravity.CENTER; setPadding(0, dpi(6), 0, dpi(6)) })
-        messageBox.addView(allow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        messageBox.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(allow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(6) })
+            addView(openPlayer)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         addView(messageBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         play.setOnClickListener { control { c -> if (MediaSessions.isPlaying(c)) c.transportControls.pause() else c.transportControls.play() } }
@@ -198,17 +211,20 @@ class PlayerWidget(context: Context, host: WidgetHost) : WidgetView(context, Wid
             return
         }
         Notifications.addListener(accessListener)
-        granted = Notifications.isAccessGranted(context)
-        if (!granted) {
-            sessions.stop()
-            return showMessage(R.string.widget_player_no_access, access = true)
-        }
+        // HandTop's own player is watched either way; Android's sessions need notification access.
         val watching = sessions.start { render() }
-        if (!watching) showMessage(R.string.widget_player_no_access, access = true)
+        granted = watching && Notifications.isAccessGranted(context)
+        render()
     }
 
     private fun render() {
-        val id = MediaPick.choose(sessions.infos(), lastShown)
+        val infos = sessions.infos()
+        when (MediaPick.state(granted && Notifications.isAccessGranted(context), infos)) {
+            MediaPick.State.NO_ACCESS -> return showMessage(R.string.widget_player_no_access, access = true)
+            MediaPick.State.NOTHING -> return showMessage(R.string.widget_player_nothing, access = false)
+            MediaPick.State.SHOW -> Unit
+        }
+        val id = MediaPick.choose(infos, lastShown)
         val c = sessions.controllers.firstOrNull { MediaSessions.idOf(it) == id }
         // Another session now: a drag on the bar is over.
         if (seeking && id != shownId) seeking = false
@@ -296,9 +312,10 @@ class PlayerWidget(context: Context, host: WidgetHost) : WidgetView(context, Wid
         return Bitmap.createScaledBitmap(art, w.coerceAtLeast(1), h.coerceAtLeast(1), true)
     }
 
-    /** A tap on the widget: the app that plays, on this display. */
+    /** A tap on the widget: the app that plays, on this display; HandTop's own player opens its window. */
     override fun onTap() {
         val c = shown ?: return
+        if (c.packageName == context.packageName) return host.openMusic()
         val options = ActivityOptions.makeBasic()
         display?.let { options.launchDisplayId = it.displayId }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
