@@ -389,4 +389,14 @@
     <string name="player_shuffle">Перемешать</string>
     <string name="player_repeat">Повтор</string>
     <string name="player_volume">Громкость</string>
+    <string name="music_new_playlist">Новый плейлист…</string>
+    <string name="music_new_playlist_name">Новый плейлист</string>
+    <string name="music_create">Создать</string>
+    <string name="music_rename">Переименовать…</string>
+    <string name="music_delete_playlist">Удалить плейлист</string>
+    <string name="music_delete_playlist_ask">Удалить плейлист «%s»?</string>
+    <string name="music_add_to_playlist">Добавить в плейлист…</string>
+    <string name="music_remove_from_playlist">Убрать из плейлиста</string>
+    <string name="music_missing">файл не найден</string>
+    <string name="music_playlist_empty">Добавьте треки через меню трека или перетащите их сюда</string>
 </resources>

@@ -6,16 +6,19 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.os.Environment
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AbsListView
@@ -37,9 +40,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import org.handtop.desktop.R
+import org.handtop.desktop.files.FileSelection
 import org.handtop.desktop.ui.Bevel
 import org.handtop.desktop.ui.MenuEntry
 import org.handtop.desktop.ui.applyTheme
+import org.handtop.desktop.ui.askName
+import org.handtop.desktop.ui.dialogBuilder
+import org.handtop.desktop.ui.showDialog
 import org.handtop.desktop.ui.Palette
 import org.handtop.desktop.ui.Themes
 import org.handtop.desktop.ui.bevel
@@ -56,6 +63,7 @@ import org.handtop.desktop.wm.TitleAction
 import org.handtop.desktop.wm.WindowContent
 import org.handtop.desktop.wm.WindowHost
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.random.Random
 
@@ -126,6 +134,23 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     private val connection: (MediaController?) -> Unit = { bindPlayer(it) }
     private var rawX = 0f
     private var rawY = 0f
+
+    private val store = PlaylistStore(File(context.filesDir, "music/playlists.json"))
+    private var playlists: List<Playlist> = emptyList()
+
+    /** Picked rows (positions in the list); like Files: Ctrl, Shift, a long press. */
+    private val selection = FileSelection<Int>()
+    private var mouse = false
+    private var ctrl = false
+    private var shift = false
+    private var downX = 0f
+    private var downY = 0f
+    private var pressed = ListView.INVALID_POSITION
+    private var longPressed = false
+    private var dragging = false
+    private var lastClick = -1
+    private var lastClickTime = 0L
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var host: WindowHost? = null
     private var state = State.LOADING
@@ -243,18 +268,10 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        list.setOnItemLongClickListener { _, _, position, _ -> trackMenu(position) }
-        list.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                rawX = e.rawX
-                rawY = e.rawY
-                if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
-                    val position = list.pointToPosition(e.x.toInt(), e.y.toInt())
-                    if (position != ListView.INVALID_POSITION && trackMenu(position)) return@setOnTouchListener true
-                }
-            }
-            false
-        }
+        list.setOnItemLongClickListener { _, _, position, _ -> rowLongPressed(position) }
+        list.setOnTouchListener { _, e -> listTouch(e) }
+        list.setOnDragListener { _, e -> listDrag(e) }
+        panel.queue.trackOf = { trackOf(it) }
         buildSections()
     }
 
@@ -266,6 +283,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         MusicPlayback.addConnectionListener(connection)
         // The window brings the player up (its paused queue comes back), so the bar has something to show.
         MusicPlayback.withController(context) { bindPlayer(it) }
+        loadPlaylists()
         observer = MediaStoreReader.observe(context) {
             main.removeCallbacks(reload)
             main.postDelayed(reload, RELOAD_DELAY_MS)
@@ -344,6 +362,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
             return
         }
         val view = QueueView(context)
+        view.trackOf = { trackOf(it) }
         view.bind(player)
         val width = minOf(dpi(380), this.width - dpi(16))
         val height = minOf(dpi(460), (this.height * 0.7f).toInt())
@@ -367,6 +386,15 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
                 searchField.selectAll()
                 return true
             }
+            if (!searchField.hasFocus() && event.keyCode == KeyEvent.KEYCODE_ESCAPE && selection.size > 0) {
+                clearSelection()
+                return true
+            }
+            if (!searchField.hasFocus() && event.keyCode == KeyEvent.KEYCODE_A && event.isCtrlPressed) {
+                selection.selectAll(pickable())
+                selectionChanged()
+                return true
+            }
             if (event.keyCode == KeyEvent.KEYCODE_SPACE && !searchField.hasFocus() && event.repeatCount == 0) {
                 player?.let { Util.handlePlayPauseButtonAction(it) }
                 return true
@@ -379,11 +407,15 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         if (!searchField.hasFocus()) requestFocus()
     }
 
-    override val takesBack: Boolean get() = page is MusicPage.Search || history.isNotEmpty()
+    override val takesBack: Boolean get() = selection.touchMode || page is MusicPage.Search || history.isNotEmpty()
 
-    /** Back leaves the search, else goes to the page before. */
+    /** Back ends picking tracks, then leaves the search, else goes to the page before. */
     override fun back() {
-        if (page is MusicPage.Search) searchField.setText("") else goBack()
+        when {
+            selection.touchMode -> clearSelection()
+            page is MusicPage.Search -> searchField.setText("")
+            else -> goBack()
+        }
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -430,6 +462,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         is MusicPage.Album -> library.album(p.id) != null
         is MusicPage.Artist -> library.artist(p.name) != null
         is MusicPage.Folder -> library.folder(p.path) != null
+        is MusicPage.Playlist -> playlists.any { it.id == p.id }
         else -> true
     }
 
@@ -492,7 +525,14 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
             }
             else -> {
                 val at = scroll ?: if (keepScroll) list.firstVisiblePosition to (list.getChildAt(0)?.top ?: 0) else null
+                // The same page read again keeps its picked rows; another page starts with none.
+                val keep = if (keepScroll) selection.items.mapNotNull { rowKey(adapter.rows.getOrNull(it)) }.toSet() else emptySet()
                 val rows = rowsOf(page)
+                selection.clear()
+                val again = rows.indices.filter { rowKey(rows[it]) in keep }
+                if (again.isNotEmpty()) selection.selectAll(again)
+                adapter.selected = selection.items.toSet()
+                adapter.touchMode = false
                 adapter.rows = rows
                 if (rows.isEmpty() && page is MusicPage.Search) showMessage(R.string.music_search_nothing, null)
                 if (at != null) list.setSelectionFromTop(at.first, at.second) else list.setSelection(0)
@@ -510,7 +550,11 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         is MusicPage.Album -> albumRows(library.album(p.id))
         is MusicPage.Artist -> artistRows(library.artist(p.name))
         is MusicPage.Folder -> folderRows(library.folder(p.path))
-        is MusicPage.Playlist -> emptyList()
+        is MusicPage.Playlist -> playlists.firstOrNull { it.id == p.id }?.let { playlist ->
+            PlaylistPage.rows(context, playlist, library) { playable ->
+                header(playlist.name, MusicLabels.tracksAndTime(context, playable), play = playable)
+            }
+        } ?: emptyList()
         is MusicPage.Search -> searchRows(searchResult?.takeIf { it.first == p.query }?.second)
     }
 
@@ -651,15 +695,127 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         }
     }
 
+    /**
+     * A finger tap plays a track (or picks it while picking); a mouse click selects (Ctrl adds,
+     * Shift a range) and a double click plays. Other rows open their page.
+     */
     private fun rowClicked(position: Int) {
-        when (val row = adapter.rows.getOrNull(position)) {
-            is MusicRow.TrackLine -> play(row.list, row.index)
-            is MusicRow.FolderLine -> showPage(MusicPage.Folder(row.node.path))
-            is MusicRow.ArtistLine -> showPage(MusicPage.Artist(row.artist.name))
-            is MusicRow.AlbumLine -> showPage(MusicPage.Album(row.album.id))
-            else -> Unit
+        val row = adapter.rows.getOrNull(position)
+        if (row !is MusicRow.TrackLine && row !is MusicRow.Missing) {
+            when (row) {
+                is MusicRow.FolderLine -> showPage(MusicPage.Folder(row.node.path))
+                is MusicRow.ArtistLine -> showPage(MusicPage.Artist(row.artist.name))
+                is MusicRow.AlbumLine -> showPage(MusicPage.Album(row.album.id))
+                else -> Unit
+            }
+            return
         }
+        val rows = pickable()
+        val index = rows.indexOf(position)
+        if (!mouse) {
+            if (selection.tap(rows, index)) selectionChanged() else if (row is MusicRow.TrackLine) play(row.list, row.index)
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val double = position == lastClick && now - lastClickTime < DOUBLE_CLICK_MS && !ctrl && !shift
+        lastClick = position
+        lastClickTime = now
+        if (double) {
+            if (row is MusicRow.TrackLine) play(row.list, row.index)
+            return
+        }
+        selection.click(rows, index, add = ctrl, range = shift)
+        selectionChanged()
     }
+
+    private fun rowLongPressed(position: Int): Boolean {
+        if (!isPickable(position)) return false
+        if (selection.touchMode) {
+            if (position !in selection) selection.tap(pickable(), pickable().indexOf(position))
+        } else if (position !in selection) {
+            selection.click(pickable(), pickable().indexOf(position), add = false, range = false)
+        }
+        selectionChanged()
+        // A mouse gets the menu at once; a finger's waits: a move instead starts a drag.
+        if (mouse) trackMenu(position) else longPressed = true
+        return true
+    }
+
+    /** The list's touches: what is pressed, drags after a long press or with a mouse, the right click. */
+    private fun listTouch(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x
+                downY = e.y
+                rawX = e.rawX
+                rawY = e.rawY
+                pressed = list.pointToPosition(e.x.toInt(), e.y.toInt())
+                longPressed = false
+                dragging = false
+                mouse = e.isFromSource(InputDevice.SOURCE_MOUSE)
+                ctrl = e.metaState and KeyEvent.META_CTRL_ON != 0
+                shift = e.metaState and KeyEvent.META_SHIFT_ON != 0
+                if (!searchField.hasFocus()) requestFocus()
+                if (mouse && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0 && isPickable(pressed)) {
+                    if (pressed !in selection) {
+                        selection.click(pickable(), pickable().indexOf(pressed), add = false, range = false)
+                        selectionChanged()
+                    }
+                    trackMenu(pressed)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging || !isPickable(pressed)) return longPressed
+                val moved = Math.hypot((e.x - downX).toDouble(), (e.y - downY).toDouble()) > touchSlop
+                if (moved && (longPressed || (mouse && e.buttonState and MotionEvent.BUTTON_PRIMARY != 0))) {
+                    startDrag(pressed)
+                    return true
+                }
+                return longPressed // after a long press the list does not scroll
+            }
+            MotionEvent.ACTION_UP -> if (longPressed && !dragging) {
+                longPressed = false
+                rawX = e.rawX
+                rawY = e.rawY
+                trackMenu(pressed)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> longPressed = false
+        }
+        return false
+    }
+
+    private fun isPickable(position: Int) = adapter.rows.getOrNull(position).let { it is MusicRow.TrackLine || it is MusicRow.Missing }
+
+    /** The positions of the rows that can be picked (tracks, a playlist's missing entries). */
+    private fun pickable(): List<Int> = adapter.rows.indices.filter { isPickable(it) }
+
+    private fun selectionChanged() {
+        adapter.selected = selection.items.toSet()
+        adapter.touchMode = selection.touchMode
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun clearSelection() {
+        selection.clear()
+        selectionChanged()
+    }
+
+    /** The rows an action takes: the picked ones (in list order) when [position] is one of them. */
+    private fun chosenRows(position: Int): List<MusicRow> =
+        if (position in selection) selection.items.sorted().mapNotNull { adapter.rows.getOrNull(it) } else listOfNotNull(adapter.rows.getOrNull(position))
+
+    /** Keeps a picked row across a reload of the same page. */
+    private fun rowKey(row: MusicRow?): String? = when (row) {
+        is MusicRow.TrackLine -> "${row.track.uri}#${row.index}#${row.entryIndex}"
+        is MusicRow.Missing -> "missing#${row.entryIndex}"
+        else -> null
+    }
+
+    /** The library's track behind a queue item's URI. */
+    private fun trackOf(uri: String): Track? =
+        uri.substringAfterLast('/').toLongOrNull()?.let { library.track(it) }?.takeIf { it.uri == uri }
 
     /** Plays [tracks] from [index]; [shuffle] sets the mode (null keeps it). */
     private fun play(tracks: List<Track>, index: Int, shuffle: Boolean? = null) =
@@ -685,28 +841,193 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
 
     // ---- menus ----
 
-    /** A track's menu (long press or right click); false when the row is not a track. */
+    /** The menu of a track (long press or right click), for all picked tracks when it is one of them. */
     private fun trackMenu(position: Int): Boolean {
-        val row = adapter.rows.getOrNull(position) as? MusicRow.TrackLine ?: return false
-        val t = row.track
-        val items = listOf(MusicItems.of(t))
+        if (!isPickable(position)) return false
+        val rows = chosenRows(position)
+        val tracks = rows.filterIsInstance<MusicRow.TrackLine>().map { it.track }
         val entries = ArrayList<MenuEntry?>()
-        entries += MenuEntry(context.getString(R.string.music_play_next)) { addToQueue(items, next = true) }
-        entries += MenuEntry(context.getString(R.string.music_add_to_queue)) { addToQueue(items, next = false) }
-        entries += null
-        if (library.album(t.albumId) != null) {
-            entries += MenuEntry(context.getString(R.string.music_go_album)) { showSection(MusicPage.Album(t.albumId)) }
+        if (!mouse && !selection.touchMode && rows.size == 1) {
+            entries += MenuEntry(context.getString(R.string.files_select)) {
+                selection.startTouch(pickable(), pickable().indexOf(position))
+                selectionChanged()
+            }
         }
-        if (library.artist(t.artist) != null) {
-            entries += MenuEntry(context.getString(R.string.music_go_artist)) { showSection(MusicPage.Artist(t.artist)) }
+        if (tracks.isNotEmpty()) {
+            val items = tracks.map(MusicItems::of)
+            entries += MenuEntry(context.getString(R.string.music_play_next)) { addToQueue(items, next = true) }
+            entries += MenuEntry(context.getString(R.string.music_add_to_queue)) { addToQueue(items, next = false) }
+            entries += MenuEntry(context.getString(R.string.music_add_to_playlist)) { playlistMenu(tracks) }
         }
-        entries += MenuEntry(context.getString(R.string.music_show_in_folder), R.drawable.ic_folder) {
-            @Suppress("DEPRECATION")
-            val root = Environment.getExternalStorageDirectory().path
-            actions.openFolder(File(Tags.storagePath(t.folder, root)))
+        val shown = page as? MusicPage.Playlist
+        if (shown != null) {
+            val indices = rows.mapNotNull {
+                when (it) {
+                    is MusicRow.TrackLine -> it.entryIndex
+                    is MusicRow.Missing -> it.entryIndex
+                    else -> null
+                }
+            }.filter { it >= 0 }.toSet()
+            if (indices.isNotEmpty()) {
+                entries += MenuEntry(context.getString(R.string.music_remove_from_playlist)) { editPlaylist(shown.id) { Playlists.removeAt(it, indices) } }
+            }
         }
+        val single = tracks.singleOrNull()?.takeIf { rows.size == 1 }
+        if (single != null) {
+            entries += null
+            if (library.album(single.albumId) != null) {
+                entries += MenuEntry(context.getString(R.string.music_go_album)) { showSection(MusicPage.Album(single.albumId)) }
+            }
+            if (library.artist(single.artist) != null) {
+                entries += MenuEntry(context.getString(R.string.music_go_artist)) { showSection(MusicPage.Artist(single.artist)) }
+            }
+            entries += MenuEntry(context.getString(R.string.music_show_in_folder), R.drawable.ic_folder) {
+                @Suppress("DEPRECATION")
+                val root = Environment.getExternalStorageDirectory().path
+                actions.openFolder(File(Tags.storagePath(single.folder, root)))
+            }
+        }
+        if (entries.isEmpty()) return false
         showPopupMenu(this, rawX, rawY, entries)
         return true
+    }
+
+    /** "Add to playlist…": the playlists, and a new one. */
+    private fun playlistMenu(tracks: List<Track>) {
+        val entries = ArrayList<MenuEntry?>()
+        for (p in playlists.sortedWith(compareBy(NaturalOrder) { it.name })) {
+            entries += MenuEntry(p.name) { editPlaylist(p.id) { Playlists.add(it, tracks) } }
+        }
+        if (entries.isNotEmpty()) entries += null
+        entries += MenuEntry(context.getString(R.string.music_new_playlist)) { newPlaylist(tracks) }
+        showPopupMenu(this, rawX, rawY, entries)
+    }
+
+    // ---- playlists ----
+
+    private fun loadPlaylists() {
+        worker.execute {
+            val loaded = store.load()
+            main.post {
+                if (closed) return@post
+                playlists = loaded
+                buildSections()
+                if (page is MusicPage.Playlist) render(keepScroll = true)
+            }
+        }
+    }
+
+    /** Shows [list] at once and writes it to disk in the background. */
+    private fun savePlaylists(list: List<Playlist>) {
+        playlists = list
+        buildSections()
+        if (page is MusicPage.Playlist) render(keepScroll = true)
+        worker.execute {
+            try {
+                store.save(list)
+            } catch (e: java.io.IOException) {
+                // Kept in memory; the next change tries again.
+            }
+        }
+    }
+
+    private fun editPlaylist(id: String, change: (Playlist) -> Playlist) =
+        savePlaylists(playlists.map { if (it.id == id) change(it) else it })
+
+    private fun newPlaylist(tracks: List<Track> = emptyList()) {
+        context.askName(R.string.music_new_playlist, context.getString(R.string.music_new_playlist_name), R.string.music_create) { name ->
+            val created = Playlists.add(Playlist(UUID.randomUUID().toString(), name, emptyList()), tracks)
+            savePlaylists(playlists + created)
+            if (tracks.isEmpty()) showSection(MusicPage.Playlist(created.id))
+        }
+    }
+
+    private fun playlistRowMenu(p: Playlist, x: Float, y: Float) {
+        showPopupMenu(this, x, y, listOf(
+            MenuEntry(context.getString(R.string.music_rename)) {
+                context.askName(R.string.music_rename, p.name, R.string.music_rename) { name -> editPlaylist(p.id) { it.copy(name = name) } }
+            },
+            MenuEntry(context.getString(R.string.music_delete_playlist), tint = Palette.CLOSE_HOVER) { confirmDelete(p) },
+        ))
+    }
+
+    private fun confirmDelete(p: Playlist) {
+        showDialog(
+            context.dialogBuilder()
+                .setMessage(context.getString(R.string.music_delete_playlist_ask, p.name))
+                .setPositiveButton(R.string.music_delete_playlist) { _, _ ->
+                    savePlaylists(playlists.filter { it.id != p.id })
+                    if ((page as? MusicPage.Playlist)?.id == p.id) {
+                        history.removeAll { (it.page as? MusicPage.Playlist)?.id == p.id }
+                        page = MusicPage.Albums
+                        render()
+                        buildSections()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
+    }
+
+    // ---- drag and drop ----
+
+    /** Drags the track at [position], with the other picked ones if it is one of them. */
+    private fun startDrag(position: Int) {
+        if (position !in selection) {
+            selection.click(pickable(), pickable().indexOf(position), add = false, range = false)
+            selectionChanged()
+        }
+        val rows = chosenRows(position)
+        val tracks = rows.filterIsInstance<MusicRow.TrackLine>().map { it.track }
+        // One entry of the playlist shown can be moved inside it.
+        val shown = page as? MusicPage.Playlist
+        val entry = (rows.singleOrNull() as? MusicRow.TrackLine)?.entryIndex ?: (rows.singleOrNull() as? MusicRow.Missing)?.entryIndex ?: -1
+        val fromPlaylist = if (shown != null && entry >= 0) shown.id to entry else null
+        if (tracks.isEmpty() && fromPlaylist == null) return
+        longPressed = false
+        dragging = true
+        val label = tracks.singleOrNull()?.title ?: MusicLabels.tracks(context, tracks.size)
+        if (!list.startDragAndDrop(null, TrackDragShadow(context, label), TrackDrag(tracks, fromPlaylist = fromPlaylist), 0)) dragging = false
+    }
+
+    /** On a playlist's page: tracks dropped join it at that row; its own entry moves there. */
+    private fun listDrag(e: DragEvent): Boolean {
+        val drag = e.localState as? TrackDrag ?: return false
+        val shown = page as? MusicPage.Playlist
+        when (e.action) {
+            DragEvent.ACTION_DRAG_STARTED -> return true
+            DragEvent.ACTION_DRAG_LOCATION -> showDrop(if (shown != null) list.pointToPosition(e.x.toInt(), e.y.toInt()) else -1)
+            DragEvent.ACTION_DRAG_EXITED -> showDrop(-1)
+            DragEvent.ACTION_DRAG_ENDED -> {
+                showDrop(-1)
+                dragging = false
+            }
+            DragEvent.ACTION_DROP -> {
+                showDrop(-1)
+                if (shown == null) return false
+                val playlist = playlists.firstOrNull { it.id == shown.id } ?: return false
+                val at = when (val row = adapter.rows.getOrNull(list.pointToPosition(e.x.toInt(), e.y.toInt()))) {
+                    is MusicRow.TrackLine -> row.entryIndex.takeIf { it >= 0 } ?: playlist.entries.size
+                    is MusicRow.Missing -> row.entryIndex
+                    else -> playlist.entries.size
+                }
+                val from = drag.fromPlaylist
+                if (from != null && from.first == shown.id) {
+                    val to = if (at > from.second) at - 1 else at
+                    if (to != from.second) editPlaylist(shown.id) { Playlists.move(it, from.second, to.coerceAtMost(it.entries.size - 1)) }
+                } else if (drag.tracks.isNotEmpty()) {
+                    editPlaylist(shown.id) { Playlists.add(it, drag.tracks, at) }
+                }
+                clearSelection()
+            }
+        }
+        return true
+    }
+
+    private fun showDrop(position: Int) {
+        val at = if (isPickable(position)) position else -1
+        if (at == adapter.dropAt) return
+        adapter.dropAt = at
+        adapter.notifyDataSetChanged()
     }
 
     /** "Play next" right after the current track, or "Add to queue" at the end; an empty queue starts playing. */
@@ -789,6 +1110,51 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
             showSection(MusicPage.Tracks)
         }
         heading(R.string.music_playlists)
+        val openList = (page as? MusicPage.Playlist)?.id
+        for (p in playlists.sortedWith(compareBy(NaturalOrder) { it.name })) {
+            val row = sideRow(R.drawable.player_queue, p.name, p.entries.size.toString(), p.id == openList, glyph = true) {
+                showSection(MusicPage.Playlist(p.id))
+            }
+            var x = 0f
+            var y = 0f
+            row.setOnTouchListener { _, e ->
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                    x = e.rawX
+                    y = e.rawY
+                    if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
+                        playlistRowMenu(p, x, y)
+                        return@setOnTouchListener true
+                    }
+                }
+                false
+            }
+            row.setOnLongClickListener {
+                playlistRowMenu(p, x, y)
+                true
+            }
+            // Tracks dropped on a playlist join it.
+            row.setOnDragListener { v, e ->
+                val drag = e.localState as? TrackDrag ?: return@setOnDragListener false
+                when (e.action) {
+                    DragEvent.ACTION_DRAG_STARTED -> drag.tracks.isNotEmpty()
+                    DragEvent.ACTION_DRAG_ENTERED -> {
+                        v.foreground = roundedRect(0, if (bevelled) 0f else dp(8f), Palette.ACCENT, dpi(2))
+                        true
+                    }
+                    DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                        v.foreground = null
+                        true
+                    }
+                    DragEvent.ACTION_DROP -> {
+                        v.foreground = null
+                        editPlaylist(p.id) { Playlists.add(it, drag.tracks) }
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+        sideRow(R.drawable.music_playlist_add, context.getString(R.string.music_new_playlist), null, false, glyph = true) { newPlaylist() }
         if (library.folders.isNotEmpty()) {
             heading(R.string.music_folders)
             val open = (page as? MusicPage.Folder)?.path
@@ -809,8 +1175,8 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         })
     }
 
-    private fun sideRow(@DrawableRes icon: Int, label: String, count: String?, chosen: Boolean, glyph: Boolean = false, onClick: () -> Unit) {
-        sections.addView(LinearLayout(context).apply {
+    private fun sideRow(@DrawableRes icon: Int, label: String, count: String?, chosen: Boolean, glyph: Boolean = false, onClick: () -> Unit): View {
+        val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dpi(12), 0, dpi(10), 0)
@@ -837,12 +1203,15 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
                 textSize = 12f
                 setTextColor(if (chosen) Palette.SELECTION_TEXT else Palette.TEXT_DIM)
             })
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dpi(36)).apply { setMargins(dpi(6), 0, dpi(6), 0) })
+        }
+        sections.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dpi(36)).apply { setMargins(dpi(6), 0, dpi(6), 0) })
+        return row
     }
 
     private companion object {
         const val RELOAD_DELAY_MS = 1000L
         const val SEARCH_DELAY_MS = 250L
+        const val DOUBLE_CLICK_MS = 400L
         val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "music-library").apply { isDaemon = true } }
     }
 }

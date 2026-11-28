@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.text.TextUtils
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.BaseAdapter
@@ -28,6 +30,7 @@ import org.handtop.desktop.ui.Themes
 import org.handtop.desktop.ui.bevel
 import org.handtop.desktop.ui.dpi
 import org.handtop.desktop.ui.pushButton
+import org.handtop.desktop.ui.roundedRect
 import org.handtop.desktop.ui.selectableBackground
 import org.handtop.desktop.ui.setGlyph
 import org.handtop.desktop.ui.showPopupMenu
@@ -42,6 +45,17 @@ class QueueView(context: Context) : ListView(context) {
     private val window = Timeline.Window()
     private var rawX = 0f
     private var rawY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var pressed = INVALID_POSITION
+    private var mouse = false
+    private var longPressed = false
+    private var dragging = false
+    private var dropAt = -1
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    /** The library's track for a queue item's URI (for dragging it onto a playlist). */
+    var trackOf: (String) -> Track? = { null }
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = order.size
@@ -53,7 +67,7 @@ class QueueView(context: Context) : ListView(context) {
             val index = order[position]
             val meta = player?.currentTimeline?.takeIf { index < it.windowCount }?.getWindow(index, window)?.mediaItem?.mediaMetadata
                 ?: MediaMetadata.EMPTY
-            row.bind(meta, index == current)
+            row.bind(meta, index == current, position == dropAt)
             return row
         }
     }
@@ -83,23 +97,109 @@ class QueueView(context: Context) : ListView(context) {
             }
         }
         setOnItemLongClickListener { _, _, position, _ ->
-            menu(position)
+            // A mouse gets the menu at once; a finger's waits: a move instead starts a drag.
+            if (mouse) menu(position) else longPressed = true
             true
         }
-        setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+        setOnTouchListener { _, e -> touch(e) }
+        setOnDragListener { _, e -> drag(e) }
+    }
+
+    private fun touch(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
                 rawX = e.rawX
                 rawY = e.rawY
-                if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
-                    val position = pointToPosition(e.x.toInt(), e.y.toInt())
-                    if (position != INVALID_POSITION) {
-                        menu(position)
-                        return@setOnTouchListener true
-                    }
+                downX = e.x
+                downY = e.y
+                pressed = pointToPosition(e.x.toInt(), e.y.toInt())
+                longPressed = false
+                dragging = false
+                mouse = e.isFromSource(InputDevice.SOURCE_MOUSE)
+                if (mouse && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0 && pressed != INVALID_POSITION) {
+                    menu(pressed)
+                    return true
                 }
             }
-            false
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging || pressed == INVALID_POSITION) return longPressed
+                val moved = Math.hypot((e.x - downX).toDouble(), (e.y - downY).toDouble()) > touchSlop
+                if (moved && (longPressed || (mouse && e.buttonState and MotionEvent.BUTTON_PRIMARY != 0))) {
+                    startDrag(pressed)
+                    return true
+                }
+                return longPressed
+            }
+            MotionEvent.ACTION_UP -> if (longPressed && !dragging) {
+                longPressed = false
+                rawX = e.rawX
+                rawY = e.rawY
+                menu(pressed)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> longPressed = false
         }
+        return false
+    }
+
+    /** Drags the queue item at [position]: to reorder the queue, or onto a playlist. */
+    private fun startDrag(position: Int) {
+        val p = player ?: return
+        val index = order.getOrNull(position) ?: return
+        if (index >= p.mediaItemCount) return
+        val item = p.getMediaItemAt(index)
+        longPressed = false
+        dragging = true
+        val label = item.mediaMetadata.title?.toString() ?: ""
+        val payload = TrackDrag(listOfNotNull(trackOf(item.mediaId)), fromQueue = index)
+        if (!startDragAndDrop(null, TrackDragShadow(context, label), payload, 0)) dragging = false
+    }
+
+    /** Tracks dropped here join the queue at that row; a queue item dropped here moves there. */
+    private fun drag(e: DragEvent): Boolean {
+        val drag = e.localState as? TrackDrag ?: return false
+        val p = player ?: return false
+        when (e.action) {
+            DragEvent.ACTION_DRAG_STARTED -> return true
+            DragEvent.ACTION_DRAG_LOCATION -> showDrop(rowAt(e.y))
+            DragEvent.ACTION_DRAG_EXITED -> showDrop(-1)
+            DragEvent.ACTION_DRAG_ENDED -> {
+                showDrop(-1)
+                dragging = false
+            }
+            DragEvent.ACTION_DROP -> {
+                val row = rowAt(e.y)
+                showDrop(-1)
+                val from = drag.fromQueue
+                if (from != null) {
+                    // In a shuffled queue the list shows the play order: moving would not change it.
+                    if (p.shuffleModeEnabled || from >= p.mediaItemCount) return true
+                    val to = if (row >= order.size) p.mediaItemCount - 1 else if (row > from) row - 1 else row
+                    if (to != from) p.moveMediaItem(from, to)
+                } else if (drag.tracks.isNotEmpty()) {
+                    val at = when {
+                        row >= order.size -> p.mediaItemCount
+                        p.shuffleModeEnabled -> order[row]
+                        else -> row
+                    }
+                    p.addMediaItems(at, drag.tracks.map(MusicItems::of))
+                }
+            }
+        }
+        return true
+    }
+
+    /** The row under [y], or the end of the queue. */
+    private fun rowAt(y: Float): Int {
+        val position = pointToPosition(width / 2, y.toInt())
+        return if (position == INVALID_POSITION) order.size else position
+    }
+
+    private fun showDrop(row: Int) {
+        val at = if (row >= order.size) -1 else row
+        if (at == dropAt) return
+        dropAt = at
+        adapter.notifyDataSetChanged()
     }
 
     fun bind(p: Player?) {
@@ -158,7 +258,8 @@ class QueueView(context: Context) : ListView(context) {
             layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, dpi(46))
         }
 
-        fun bind(meta: MediaMetadata, playing: Boolean) {
+        fun bind(meta: MediaMetadata, playing: Boolean, dropHere: Boolean) {
+            foreground = if (dropHere) roundedRect(0, 0f, Palette.ACCENT, dpi(2)) else null
             title.text = meta.title ?: meta.displayTitle ?: ""
             artist.text = meta.artist ?: context.getString(R.string.music_unknown_artist)
             background = if (playing) ColorDrawable(Palette.SELECTION) else null

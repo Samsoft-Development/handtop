@@ -4,6 +4,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.annotation.StringRes
 import org.handtop.desktop.R
 
 /**
@@ -38,4 +42,38 @@ fun showDialog(builder: AlertDialog.Builder): AlertDialog {
     }
     dialog.show()
     return dialog
+}
+
+/**
+ * Asks for a name: [title], a one-line field starting with [initial] (selected), and [confirm].
+ * The keyboard stays a keyboard (no full-screen edit box) and its Done key confirms; [onName]
+ * gets the trimmed name, never an empty one.
+ */
+fun Context.askName(@StringRes title: Int, initial: String, @StringRes confirm: Int, onName: (String) -> Unit) {
+    val field = EditText(this).apply {
+        setText(initial)
+        setSingleLine()
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        styleField()
+        selectAll()
+    }
+    val box = FrameLayout(this).apply {
+        setPadding(dpi(20), dpi(8), dpi(20), 0)
+        addView(field)
+    }
+    val dialog = showDialog(
+        dialogBuilder()
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton(confirm) { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isNotEmpty()) onName(name)
+            }
+            .setNegativeButton(android.R.string.cancel, null),
+    )
+    field.setOnEditorActionListener { _, action, _ ->
+        if (action != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
+        true
+    }
 }
