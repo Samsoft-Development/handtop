@@ -113,10 +113,11 @@ object MusicPlayback {
         if (!windowOpen && pending.isEmpty() && future?.isDone != false) releaseShared()
     }
 
-    /** Replaces the queue with [items] and plays from [startIndex]. */
-    fun play(context: Context, items: List<MediaItem>, startIndex: Int) {
+    /** Replaces the queue with [items] and plays from [startIndex]; [shuffle] sets the mode (null keeps it). */
+    fun play(context: Context, items: List<MediaItem>, startIndex: Int, shuffle: Boolean? = null) {
         if (items.isEmpty()) return
         withController(context) { c ->
+            if (shuffle != null) c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0)
             c.prepare()
             c.play()

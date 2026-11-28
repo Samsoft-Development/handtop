@@ -345,4 +345,35 @@
     <string name="player_previous">Предыдущий</string>
     <string name="player_play_pause">Играть или пауза</string>
     <string name="player_next">Следующий</string>
+
+    <!-- Музыкальный плеер -->
+    <string name="music_title">Музыка</string>
+    <string name="music_search">Поиск</string>
+    <string name="music_library">Библиотека</string>
+    <string name="music_albums">Альбомы</string>
+    <string name="music_artists">Исполнители</string>
+    <string name="music_all_tracks">Все треки</string>
+    <string name="music_tracks_heading">Треки</string>
+    <string name="music_playlists">Плейлисты</string>
+    <string name="music_folders">Папки</string>
+    <string name="music_unknown_artist">Неизвестный исполнитель</string>
+    <string name="music_unknown_album">Неизвестный альбом</string>
+    <string name="music_various_artists">Разные исполнители</string>
+    <string name="music_play">Играть</string>
+    <string name="music_shuffle">Перемешать</string>
+    <plurals name="music_tracks">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+    <string name="music_artist_tracks">Все треки исполнителя</string>
+    <string name="music_access_text">Чтобы показать музыку телефона, нужно разрешение „Музыка и аудио“.</string>
+    <string name="music_access_button">Разрешить…</string>
+    <string name="music_empty">Музыка не найдена</string>
+    <string name="music_empty_hint">Android ищет музыку в памяти телефона и на карте (например, в папке Music). Проверьте выбранные папки в настройках плеера.</string>
+    <string name="music_search_nothing">Ничего не найдено</string>
+    <string name="music_settings">Настройки плеера</string>
+    <string name="music_folders_all">Вся музыка</string>
+    <string name="music_folders_chosen">Только выбранные папки</string>
 </resources>

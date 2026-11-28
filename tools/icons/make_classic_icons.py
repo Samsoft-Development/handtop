@@ -178,6 +178,13 @@ ICONS = {
         p('M8,8a6,6 0 1,0 8,0', None, WHITE, 2.0),
         p(rect(11, 5, 2, 7), WHITE),
     ],
+    'music': [
+        p(rect(2.5, 6.5, 15, 15), FACE, DARK),
+        p(rect(6, 2.5, 15.5, 15.5), BLUE, BLUE_DARK),
+        p(rect(7, 3.5, 13.5, 1.2), '#FF7FA3F5'),
+        p(circle(12.3, 13.4, 2.3), YELLOW, YELLOW_LINE, 0.6),
+        p('M14.2,13.4V6.2h3.6', None, YELLOW, 1.5),
+    ],
     'sd_card': [
         p('M8,2h11v20H5V5z', BLUE, BLUE_DARK),
         p(rect(7, 12, 10, 7), WHITE),

@@ -12,6 +12,8 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
+import android.net.Uri
 import android.text.TextUtils
 import android.util.Log
 import android.view.DragEvent
@@ -41,7 +43,10 @@ import org.handtop.desktop.linux.LinuxApp
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
 import org.handtop.desktop.linux.LinuxSetupContent
+import org.handtop.desktop.music.MediaStoreReader
+import org.handtop.desktop.music.MusicContent
 import org.handtop.desktop.music.MusicPlayback
+import org.handtop.desktop.music.MusicPrefs
 import org.handtop.desktop.shell.AboutContent
 import org.handtop.desktop.shell.BackAction
 import org.handtop.desktop.shell.DesktopIcons
@@ -327,9 +332,17 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_LOCATION) return
-        locationAnswer?.invoke(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
-        locationAnswer = null
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQUEST_LOCATION -> {
+                locationAnswer?.invoke(granted)
+                locationAnswer = null
+            }
+            REQUEST_MUSIC -> {
+                musicAnswer?.invoke(granted)
+                musicAnswer = null
+            }
+        }
     }
 
     private fun keepScreenOn(on: Boolean) {
@@ -604,6 +617,36 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         area.addWindow(DesktopWindow(this, area, content, getString(R.string.app_files), R.drawable.ic_files))
     }
 
+    /** The Music window: one only, raised when it is open already. */
+    fun openMusic() {
+        area.windows.firstOrNull { it.content is MusicContent }?.let { area.activate(it); return }
+        area.addWindow(DesktopWindow(this, area, MusicContent(this, object : MusicContent.Actions {
+            override fun requestAccess(onResult: (Boolean) -> Unit) = requestMusicAccess(onResult)
+            override fun openFolder(dir: File) = openFiles(dir)
+        }), getString(R.string.music_title), R.drawable.ic_music))
+    }
+
+    private var musicAnswer: ((Boolean) -> Unit)? = null
+
+    /**
+     * The phone's music: Android's permission dialog, or, once Android no longer shows it (refused
+     * for good), HandTop's page in Android's settings.
+     */
+    private fun requestMusicAccess(onResult: (Boolean) -> Unit) {
+        if (MediaStoreReader.hasAccess(this)) return onResult(true)
+        val permission = MediaStoreReader.permission()
+        if (MusicPrefs.askedAccess(this) && !shouldShowRequestPermissionRationale(permission)) {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            } catch (_: android.content.ActivityNotFoundException) {
+                // No settings page: nothing more to offer.
+            }
+            return onResult(false)
+        }
+        musicAnswer = onResult
+        requestPermissions(arrayOf(permission), REQUEST_MUSIC)
+    }
+
     private fun openSettings(onPage: Boolean = false) {
         area.windows.firstOrNull { it.content is SettingsContent }?.let { area.activate(it); return }
         area.addWindow(DesktopWindow(this, area, SettingsContent(
@@ -670,6 +713,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         item(R.drawable.ic_terminal, R.string.app_terminal_android) { openAndroidTerminal() }
         item(R.drawable.ic_apps, R.string.app_linux_apps) { openLinuxApps() }
         item(R.drawable.ic_files, R.string.app_files) { openFiles() }
+        item(R.drawable.ic_music, R.string.music_title) { openMusic() }
         item(R.drawable.ic_settings, R.string.app_settings) { openSettings() }
         item(R.drawable.ic_info, R.string.app_about) { openAbout() }
         panel.addView(menuDivider(this),
@@ -723,6 +767,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         const val STATE_SETTINGS_OPEN = "settings_open"
         const val REQUEST_WALLPAPER = 2
         const val REQUEST_LOCATION = 3
+        const val REQUEST_MUSIC = 4
         /** Height of the key row above the on-screen keyboard. */
         const val LINUX_KEYS_DP = 40
 
