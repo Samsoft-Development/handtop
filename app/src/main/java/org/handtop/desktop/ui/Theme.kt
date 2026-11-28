@@ -172,6 +172,18 @@ abstract class Theme(val id: ThemeId, val colors: ThemeColors) {
     /** The start menu has a vertical band with HandTop's name along its left side. */
     abstract val startMenuBand: Boolean
 
+    /** The start menu's sections column: its own fill, or 0 for the menu's panel. */
+    open val startSectionsFill: Int get() = 0
+
+    /** The line between the start menu's two columns (its intrinsic width is the line's), or none. */
+    open fun startColumnsLine(context: Context): Drawable? = null
+
+    /** The start menu's bottom strip (Settings, About, Exit): a gradient from top to bottom, or null for the panel. */
+    open val startFooterFill: IntArray? get() = null
+
+    /** Text and icons on the start menu's bottom strip. */
+    open val startFooterText: Int get() = colors.text
+
     // ---- taskbar ----
 
     abstract fun taskbarBackground(context: Context): Drawable

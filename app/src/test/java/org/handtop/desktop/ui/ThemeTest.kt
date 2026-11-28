@@ -306,6 +306,27 @@ class ThemeTest {
         }
     }
 
+    @Test
+    fun startMenuReadsInEveryTheme() {
+        for (t in listOf(ModernTheme, ClassicTheme, SoftTheme, GlossyTheme)) {
+            val c = t.colors
+            val sections = if (t.startSectionsFill != 0) t.startSectionsFill else c.menuBg
+            for (bg in listOf(c.menuBg, sections)) {
+                assertReadable("${t.id} start text", c.text, bg)
+                assertReadable("${t.id} start hint", c.textDim, bg)
+                assertReadable("${t.id} start chosen", c.selectionText, over(c.selection, over(bg, 0xFF000000.toInt())))
+            }
+            for (stop in t.startFooterFill ?: intArrayOf(c.menuBg)) assertReadable("${t.id} start footer", t.startFooterText, stop)
+        }
+    }
+
+    @Test
+    fun glossyStartFooterIsBlueWithWhiteText() = with(GlossyTheme) {
+        assertArrayEquals(intArrayOf(colors.titleActive, colors.titleActiveEnd), startFooterFill)
+        assertEquals(0xFFFFFFFF.toInt(), startFooterText)
+        assertEquals(0xFFEEF3FB.toInt(), startSectionsFill)
+    }
+
     // ---- readability (WCAG 2 contrast) ----
 
     /** Relative luminance of an opaque ARGB colour. */

@@ -139,6 +139,16 @@ object ClassicTheme : Theme(
 
     override val startMenuBand = true
 
+    /** Etched, as the classic dividers: a shadow line, then a light one. */
+    override fun startColumnsLine(context: Context): Drawable {
+        val one = context.dpi(1)
+        fun line(color: Int) = GradientDrawable().apply { setColor(color); setSize(one, one) }
+        return LayerDrawable(arrayOf(line(colors.shadow), line(colors.light))).apply {
+            setLayerInset(0, 0, 0, one, 0)
+            setLayerInset(1, one, 0, 0, 0)
+        }
+    }
+
     /** Gray, with a light line along the top where it meets the desktop. */
     override fun taskbarBackground(context: Context): Drawable {
         val e = kotlin.math.max(1, kotlin.math.round(context.dp(1f)).toInt())

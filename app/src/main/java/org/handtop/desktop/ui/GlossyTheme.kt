@@ -170,6 +170,16 @@ object GlossyTheme : Theme(
 
     override val startMenuBand = true
 
+    // The start menu: a light blue sections column, a blue strip of buttons at the bottom.
+    override val startSectionsFill = 0xFFEEF3FB.toInt()
+
+    override fun startColumnsLine(context: Context): Drawable =
+        GradientDrawable().apply { setColor(0xFFC5D3EA.toInt()); setSize(context.dpi(1), context.dpi(1)) }
+
+    override val startFooterFill get() = intArrayOf(colors.titleActive, colors.titleActiveEnd)
+
+    override val startFooterText = 0xFFFFFFFF.toInt()
+
     /** The blue gradient with a light line along its top. */
     override fun taskbarBackground(context: Context): Drawable =
         LayerDrawable(arrayOf(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, TASKBAR_STOPS), ColorDrawable(TASKBAR_HIGHLIGHT))).apply {
