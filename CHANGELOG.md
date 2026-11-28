@@ -7,6 +7,13 @@ dates of the earlier ones are when they were finished.
 
 ### Changes
 
+- A new **Start menu** in two columns: a search box on top; on the left Favorites, Recent, All
+  programs and the Linux programs by section, as on any Linux desktop (Internet, Office,
+  Graphics, Multimedia, Games, Development, Education, Science, Accessories, System,
+  Preferences, Other); on the right the chosen list; Settings, About and Exit at the bottom.
+  Long-press or right-click a program to add it to Favorites or to the desktop (Music can now be
+  a desktop icon too). With a keyboard, type at once; Enter, the arrows and Esc work. In a DeX
+  window the menu no longer reaches over the taskbar.
 - A music player, **Music** in Start: the phone's music (Android's media catalog) by albums with
   covers, artists, all tracks and folders, with search; playlists; a queue with shuffle and
   repeat; a "Now playing" panel and a bar with the seek bar and the music volume. Music plays on
