@@ -41,6 +41,7 @@ import org.handtop.desktop.linux.LinuxApp
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
 import org.handtop.desktop.linux.LinuxSetupContent
+import org.handtop.desktop.music.MusicPlayback
 import org.handtop.desktop.shell.AboutContent
 import org.handtop.desktop.shell.BackAction
 import org.handtop.desktop.shell.DesktopIcons
@@ -598,6 +599,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                 openTerminalWindow(TermSessions.create(this@DesktopActivity, LinuxEnv.shellSpec(this@DesktopActivity, linuxPath)))
             }
             override fun addToDesktop(dir: File) = addToDesktop(Shortcut.Folder(dir.path, dir.name), dir.name)
+            override fun playAudio(files: List<File>) = MusicPlayback.playFiles(this@DesktopActivity, files)
         }, start)
         area.addWindow(DesktopWindow(this, area, content, getString(R.string.app_files), R.drawable.ic_files))
     }

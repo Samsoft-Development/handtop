@@ -116,6 +116,8 @@ dependencies {
     implementation(project(":terminal-view"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidsvg)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.session)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
 }

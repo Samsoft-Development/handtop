@@ -62,6 +62,7 @@ import org.handtop.desktop.linux.LinuxApp
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
 import org.handtop.desktop.linux.LinuxPaths
+import org.handtop.desktop.music.MusicRules
 import org.handtop.desktop.ui.Bevel
 import org.handtop.desktop.ui.MenuEntry
 import org.handtop.desktop.ui.Palette
@@ -112,6 +113,8 @@ class FilesContent(
         fun openTerminalAt(linuxPath: String)
         /** Puts a shortcut to [dir] on the desktop. */
         fun addToDesktop(dir: File)
+        /** Plays [files] (audio, in list order) in HandTop's music player. */
+        fun playAudio(files: List<File>)
     }
 
     private class Entry(val file: File, val isDir: Boolean, val size: Long, val modified: Long, val mime: String) {
@@ -963,6 +966,11 @@ class FilesContent(
             }
             items += null
         } else if (chosen.size > 1) {
+            if (chosen.all { !it.isDir && MusicRules.isPlayable(it.mime) }) {
+                items += MenuEntry(context.getString(R.string.files_play_in_music), R.drawable.ic_file_audio) {
+                    actions.playAudio(chosen.map { FilePlaces.resolve(context, it.file) })
+                }
+            }
             // Several files: one Linux program can take them all (e.g. a playlist).
             val paths = chosen.mapNotNull { FilePlaces.linuxPath(context, it.file) }
             val mimes = chosen.map { it.mime }.distinct()
@@ -1010,6 +1018,11 @@ class FilesContent(
     private fun open(entry: Entry) {
         if (entry.isDir) {
             navigate(entry.file)
+            return
+        }
+        // Music plays in HandTop's player, wherever the file is (other apps: the menu).
+        if (MusicRules.isPlayable(entry.mime)) {
+            actions.playAudio(listOf(FilePlaces.resolve(context, entry.file)))
             return
         }
         // Linux files open in Linux programs, phone files in Android apps (both: menu).

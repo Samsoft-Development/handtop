@@ -19,6 +19,13 @@ data class SavedQueue(val uris: List<String>, val index: Int, val positionMs: Lo
         .toString()
 
     /**
+     * The queue at a later point of playback, saved on its own (cheap) while playing: applies only
+     * when the item at [index] is still [mediaId].
+     */
+    fun at(mediaId: String, index: Int, positionMs: Long): SavedQueue =
+        if (uris.getOrNull(index) == mediaId) copy(index = index, positionMs = positionMs.coerceAtLeast(0)) else this
+
+    /**
      * The queue without the items [exists] rejects. When the current item is gone, the next
      * surviving one becomes current (else the last one), from its start. Nothing left: null.
      */

@@ -231,6 +231,7 @@
     <string name="files_open">Открыть</string>
     <string name="files_open_in">Открыть в %1$s</string>
     <string name="files_open_android">Открыть в Android-приложении…</string>
+    <string name="files_play_in_music">Играть в «Музыке»</string>
     <string name="files_terminal_here">Открыть терминал Linux здесь</string>
     <string name="files_cut">Вырезать</string>
     <string name="files_copy">Копировать</string>

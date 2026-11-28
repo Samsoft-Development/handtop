@@ -4,6 +4,8 @@ coreKtx = "1.19.0"
 annotation = "1.9.1"
 androidsvg = "1.4"
 junit = "4.13.2"
+# The built-in music player (Apache 2.0).
+media3 = "1.11.1"
 # Shared Android config
 compileSdk = "37"
 minSdk = "26"
@@ -15,6 +17,9 @@ androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = 
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
 # Draws the SVG icons of Linux programs (Apache 2.0).
 androidsvg = { group = "com.caverock", name = "androidsvg-aar", version.ref = "androidsvg" }
+# Music playback and its media session (notification, lock screen, headset buttons).
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 # JVM unit tests.
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 # The real org.json for JVM unit tests (Android's is a stub there).

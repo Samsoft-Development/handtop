@@ -26,6 +26,14 @@ class SavedQueueTest {
     }
 
     @Test
+    fun positionRecordAppliesOnlyToTheSameItem() {
+        val q = SavedQueue(listOf("a", "b", "c"), 0, 0, false, 0)
+        assertEquals(SavedQueue(listOf("a", "b", "c"), 1, 7000, false, 0), q.at("b", 1, 7000))
+        assertEquals(q, q.at("x", 1, 7000))
+        assertEquals(q, q.at("b", 5, 7000))
+    }
+
+    @Test
     fun keepEmptyIsNull() = assertNull(SavedQueue(listOf("a"), 0, 0, false, 0).keep { false })
 
     @Test

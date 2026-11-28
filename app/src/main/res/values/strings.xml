@@ -233,6 +233,7 @@
     <string name="files_open">Open</string>
     <string name="files_open_in">Open in %1$s</string>
     <string name="files_open_android">Open with an Android app…</string>
+    <string name="files_play_in_music">Play in Music</string>
     <string name="files_terminal_here">Open a Linux terminal here</string>
     <string name="files_cut">Cut</string>
     <string name="files_copy">Copy</string>
