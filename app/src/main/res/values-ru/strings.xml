@@ -403,6 +403,14 @@
     <string name="music_rename_title">Переименовать плейлист</string>
     <string name="music_rename_button">Переименовать</string>
 
+    <!-- Start menu -->
+    <string name="start_favorites">Избранное</string>
+    <string name="start_recent">Недавние</string>
+    <string name="start_all">Все программы</string>
+    <string name="start_favorites_empty">Здесь будут программы, которые вы закрепите: долгое нажатие на программу → «В избранное».</string>
+    <string name="start_recent_empty">Здесь появятся программы Linux, которые вы запускали.</string>
+    <string name="start_pin">В избранное</string>
+    <string name="start_unpin">Убрать из избранного</string>
     <!-- Start menu: sections of Linux programs (freedesktop main categories) -->
     <string name="start_section_internet">Интернет</string>
     <string name="start_section_office">Офис</string>

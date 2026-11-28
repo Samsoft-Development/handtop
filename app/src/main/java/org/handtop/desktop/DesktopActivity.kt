@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.RenderEffect
+import android.graphics.Rect
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
@@ -55,9 +56,9 @@ import org.handtop.desktop.shell.LinuxKeysBar
 import org.handtop.desktop.shell.SettingsContent
 import org.handtop.desktop.shell.Shortcut
 import org.handtop.desktop.shell.Shortcuts
-import org.handtop.desktop.shell.StartBand
 import org.handtop.desktop.shell.Taskbar
 import org.handtop.desktop.shell.start.StartLists
+import org.handtop.desktop.shell.start.StartMenu
 import org.handtop.desktop.shell.Touchpad
 import org.handtop.desktop.shell.WallpaperContent
 import org.handtop.desktop.shell.WallpaperDrawable
@@ -117,6 +118,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     /** Menus and other popups of Linux windows, above every window. */
     private val popupLayer by lazy { PopupLayer(this, WaylandServer.get(this)) }
     private var startMenu: PopupWindow? = null
+    /** The open start menu (keyboard changes go to it). */
+    private var startMenuView: StartMenu? = null
 
     /** System density and display kind this activity's interface scale was computed for. */
     private var systemDpi = 0
@@ -698,90 +701,40 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         launchpad.close()
         startMenu?.let { if (it.isShowing) { it.dismiss(); return } }
 
-        val theme = Themes.current
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            if (theme.startMenuBand) setPadding(0, dpi(3), 0, dpi(3)) else setPadding(dpi(6), dpi(10), dpi(6), dpi(6))
-        }
-        // Classic: HandTop's name runs up a band along the menu instead of a heading.
-        if (!theme.startMenuBand) panel.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            setTextColor(Palette.TEXT)
-            textSize = 18f
-            gravity = Gravity.CENTER_VERTICAL
-            // HandTop's mark, as on the Start button.
-            val mark = getDrawable(R.drawable.ic_handtop)?.mutate()?.apply {
-                setTint(Palette.ACCENT)
-                setBounds(0, 0, dpi(22), dpi(22))
-            }
-            setCompoundDrawablesRelative(mark, null, null, null)
-            compoundDrawablePadding = dpi(10)
-            setPadding(dpi(14), dpi(4), dpi(14), dpi(10))
+        val menu = StartMenu(this, object : StartMenu.Actions {
+            override fun openHandTop(id: String) = openShortcut(Shortcut.BuiltIn(id))
+            override fun launch(app: LinuxApp) = launchLinuxApp(app)
+            override fun addToDesktop(shortcut: Shortcut, name: String) = this@DesktopActivity.addToDesktop(shortcut, name)
+            override fun openSettings() = this@DesktopActivity.openSettings()
+            override fun openAbout() = this@DesktopActivity.openAbout()
+            override fun exitAll() = this@DesktopActivity.exitAll()
+            override fun openLinuxSetup() = this@DesktopActivity.openLinuxSetup()
         })
-        val content: View = if (!theme.startMenuBand) panel else LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            val edge = dpi(3)
-            setPadding(edge, edge, edge, edge)
-            addView(StartBand(context), LinearLayout.LayoutParams(dpi(26), MATCH_PARENT))
-            addView(panel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        }
-        val popup = PopupWindow(content, dpi(280), WRAP_CONTENT, true)
-        fun item(@DrawableRes icon: Int, @StringRes label: Int, enabled: Boolean = true, action: () -> Unit = {}) {
-            panel.addView(menuItem(icon, label, enabled) { popup.dismiss(); action() })
-        }
-        item(R.drawable.ic_linux, R.string.app_terminal_linux) { openLinuxTerminal() }
-        item(R.drawable.ic_terminal, R.string.app_terminal_android) { openAndroidTerminal() }
-        item(R.drawable.ic_apps, R.string.app_linux_apps) { openLinuxApps() }
-        item(R.drawable.ic_files, R.string.app_files) { openFiles() }
-        item(R.drawable.ic_music, R.string.music_title) { openMusic() }
-        item(R.drawable.ic_settings, R.string.app_settings) { openSettings() }
-        item(R.drawable.ic_info, R.string.app_about) { openAbout() }
-        panel.addView(menuDivider(this),
-            LinearLayout.LayoutParams(MATCH_PARENT, theme.dividerHeight(this)).apply { setMargins(dpi(8), dpi(6), dpi(8), dpi(6)) })
-        item(R.drawable.ic_power, R.string.action_exit) { exitAll() }
-
-        popup.applyTheme(this, theme.panel(this, 14f), 20f)
-        popup.isOutsideTouchable = true
-        popup.setOnDismissListener {
-            if (startMenu === popup) startMenu = null
+        menu.onDismiss = {
+            if (startMenu === menu.popup) {
+                startMenu = null
+                startMenuView = null
+            }
             taskbar.showStartMenu(false)
         }
 
-        // Open just above the taskbar, aligned with the start button.
-        val loc = IntArray(2)
-        taskbar.getLocationInWindow(loc)
-        val fromBottom = root.height - loc[1] + dpi(6)
-        popup.showAtLocation(root, Gravity.BOTTOM or Gravity.START, loc[0] + dpi(6), fromBottom)
-        Popups.track(popup)
-        panel.hideSystemBarsOfWindow()
-        startMenu = popup
+        // Open just above the taskbar, aligned with the start button, no taller than the room above it.
+        // On screen coordinates: in a DeX window the window (the popup's frame) starts above the
+        // desktop, at the caption, so window and desktop coordinates differ.
+        val bar = IntArray(2)
+        taskbar.getLocationOnScreen(bar)
+        val desk = IntArray(2)
+        root.getLocationOnScreen(desk)
+        val visible = Rect()
+        root.getWindowVisibleDisplayFrame(visible)
+        val fromBottom = desk[1] + root.height - bar[1] + dpi(6)
+        menu.show(root, bar[0] - desk[0] + dpi(6), fromBottom, bar[1] - maxOf(visible.top, desk[1]) - dpi(12))
+        Popups.track(menu.popup)
+        menu.popup.contentView.hideSystemBarsOfWindow()
+        startMenu = menu.popup
+        startMenuView = menu
         taskbar.showStartMenu(true)
     }
-
-    private fun menuItem(@DrawableRes icon: Int, @StringRes label: Int, enabled: Boolean, onClick: () -> Unit) =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(14), 0, dpi(14), 0)
-            background = Themes.current.menuItemBackground(context)
-            isEnabled = enabled
-            alpha = if (enabled || Themes.current.embossDisabled) 1f else 0.45f
-            if (enabled) setOnClickListener { onClick() }
-            addView(ImageView(context).apply {
-                setThemedIcon(icon)
-                isDuplicateParentStateEnabled = true
-            }, LinearLayout.LayoutParams(dpi(22), dpi(22)))
-            addView(TextView(context).apply {
-                setText(label)
-                styleMenuText(enabled)
-                textSize = 15f
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dpi(14), 0, 0, 0)
-            })
-            // Classic menus are a little tighter: the whole menu fits above the taskbar on a phone.
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, if (Themes.current.startMenuBand) dpi(40) else dpi(46))
-        }
 
     private companion object {
         const val STATE_SETTINGS_OPEN = "settings_open"

@@ -62,6 +62,9 @@ object LinuxApps {
     @Volatile
     private var known: List<LinuxApp> = emptyList()
 
+    /** The programs found by the last [scan] (none before the first): no files read. */
+    fun lastScan(): List<LinuxApp> = known
+
     /** The menu entries, sorted by name. Reads files: call it off the main thread. */
     fun scan(context: Context): List<LinuxApp> {
         val rootfs = LinuxEnv.rootfs(context)
