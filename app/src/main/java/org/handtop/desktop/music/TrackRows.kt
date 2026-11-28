@@ -16,6 +16,7 @@ import android.widget.TextView
 import org.handtop.desktop.R
 import org.handtop.desktop.ui.Palette
 import org.handtop.desktop.ui.dpi
+import org.handtop.desktop.ui.setGlyph
 import org.handtop.desktop.ui.setThemedIcon
 import org.handtop.desktop.widgets.media.MediaTime
 
@@ -84,6 +85,8 @@ class MusicRowAdapter(private val context: Context, private val covers: CoverLoa
     var tilesPerRow = 4
     var tileCoverPx = 300
     var onAlbum: (Album) -> Unit = {}
+    /** The URI of the track playing now: marked in every list. */
+    var playingUri: String? = null
 
     override fun getCount() = rows.size
     override fun getItem(position: Int) = rows[position]
@@ -109,7 +112,7 @@ class MusicRowAdapter(private val context: Context, private val covers: CoverLoa
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = when (val row = rows[position]) {
         is MusicRow.Header -> row.view
         is MusicRow.Section -> ((convertView as? SectionView) ?: SectionView(context)).apply { bind(row.label) }
-        is MusicRow.TrackLine -> ((convertView as? TrackView) ?: TrackView(context)).apply { bind(row, columns) }
+        is MusicRow.TrackLine -> ((convertView as? TrackView) ?: TrackView(context)).apply { bind(row, columns, row.track.uri == playingUri) }
         is MusicRow.FolderLine -> ((convertView as? FolderView) ?: FolderView(context)).apply { bind(row.node) }
         is MusicRow.ArtistLine -> ((convertView as? ArtistView) ?: ArtistView(context)).apply { bind(row.artist) }
         is MusicRow.AlbumLine -> ((convertView as? AlbumLineView) ?: AlbumLineView(context, covers)).apply { bind(row.album) }
@@ -143,8 +146,9 @@ private class SectionView(context: Context) : LinearLayout(context) {
     }
 }
 
-/** A track: (number) · title · artist · album · length. */
+/** A track: (number) · title · artist · album · length; the playing one marked in the accent colour. */
 private class TrackView(context: Context) : LinearLayout(context) {
+    private val mark = ImageView(context)
     private val number = context.rowText(13f, Palette.TEXT_DIM).apply { gravity = Gravity.END }
     private val title = context.rowText(14f, Palette.TEXT)
     private val artist = context.rowText(13f, Palette.TEXT_DIM)
@@ -154,7 +158,8 @@ private class TrackView(context: Context) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpi(16), 0, dpi(16), 0)
+        setPadding(dpi(8), 0, dpi(16), 0)
+        addView(mark, LayoutParams(dpi(16), dpi(16)).apply { marginEnd = dpi(6) })
         addView(number, LayoutParams(dpi(28), LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(12) })
         addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 2f).apply { marginEnd = dpi(12) })
         addView(artist, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = dpi(12) })
@@ -163,8 +168,12 @@ private class TrackView(context: Context) : LinearLayout(context) {
         layoutParams = AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, dpi(40))
     }
 
-    fun bind(row: MusicRow.TrackLine, columns: Int) {
+    fun bind(row: MusicRow.TrackLine, columns: Int, playing: Boolean) {
         val t = row.track
+        mark.visibility = if (playing) VISIBLE else INVISIBLE
+        if (playing) mark.setGlyph(R.drawable.player_play, Palette.ACCENT)
+        title.setTextColor(if (playing) Palette.ACCENT else Palette.TEXT)
+        title.setTypeface(null, if (playing) Typeface.BOLD else Typeface.NORMAL)
         number.visibility = if (row.numbered) VISIBLE else GONE
         if (row.numbered) number.text = if (t.number > 0) t.number.toString() else ""
         title.text = t.title

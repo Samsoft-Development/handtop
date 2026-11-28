@@ -52,6 +52,15 @@ object Tags {
         return dir.trim('/')
     }
 
+    private val CARD = Regex("^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}(/|$)")
+
+    /** The path of a library [folder]: in the phone's storage at [primaryRoot], or on its card. */
+    fun storagePath(folder: String, primaryRoot: String): String = when {
+        CARD.containsMatchIn(folder) -> "/storage/$folder"
+        folder.isEmpty() -> primaryRoot
+        else -> "$primaryRoot/$folder"
+    }
+
     /**
      * Disc and track numbers. [cdTrack] and [disc] are the API 30+ columns ("3/12", "2/2");
      * [legacyTrack] is the old TRACK column, disc * 1000 + number. Anything unreadable is 0.

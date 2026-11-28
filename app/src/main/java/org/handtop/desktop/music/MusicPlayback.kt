@@ -50,6 +50,20 @@ object MusicPlayback {
             if (!value) releaseIfIdle()
         }
 
+    private val connectionListeners = CopyOnWriteArrayList<(MediaController?) -> Unit>()
+
+    /** [l] hears the shared controller connect (the controller) and drop (null). */
+    fun addConnectionListener(l: (MediaController?) -> Unit) {
+        connectionListeners += l
+    }
+
+    fun removeConnectionListener(l: (MediaController?) -> Unit) {
+        connectionListeners -= l
+    }
+
+    /** The shared controller while it is connected. */
+    val current: MediaController? get() = controller?.takeIf { it.isConnected }
+
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private val pending = ArrayList<(MediaController) -> Unit>()
@@ -76,6 +90,7 @@ object MusicPlayback {
                     if (this@MusicPlayback.controller === controller) {
                         this@MusicPlayback.controller = null
                         future = null
+                        connectionListeners.forEach { it(null) }
                     }
                 }
             })
@@ -94,6 +109,7 @@ object MusicPlayback {
                 return@addListener
             }
             controller = connected
+            connectionListeners.forEach { it(connected) }
             val actions = pending.toList()
             pending.clear()
             actions.forEach { it(connected) }
@@ -106,7 +122,10 @@ object MusicPlayback {
         pending.clear()
         future?.let { MediaController.releaseFuture(it) }
         future = null
-        controller = null
+        if (controller != null) {
+            controller = null
+            connectionListeners.forEach { it(null) }
+        }
     }
 
     private fun releaseIfIdle() {

@@ -285,6 +285,14 @@ class ThemeTest {
         assertEquals(0xFFFFFFFF.toInt(), text)
     }
 
+    @Test
+    fun musicPlayingTrackReads() {
+        // The playing track's title is in the accent colour, on the list (a sunken field when bevelled).
+        for (t in listOf(ModernTheme, ClassicTheme, SoftTheme, GlossyTheme)) {
+            assertReadable("${t.id} playing track", t.colors.accent, if (t.bevelled) t.colors.field else t.colors.windowBg)
+        }
+    }
+
     // ---- readability (WCAG 2 contrast) ----
 
     /** Relative luminance of an opaque ARGB colour. */

@@ -9,7 +9,11 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.os.Environment
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -19,13 +23,23 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ImageButton
 import android.widget.ListView
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.DrawableRes
+import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.session.MediaController
 import org.handtop.desktop.R
 import org.handtop.desktop.ui.Bevel
+import org.handtop.desktop.ui.MenuEntry
+import org.handtop.desktop.ui.applyTheme
 import org.handtop.desktop.ui.Palette
 import org.handtop.desktop.ui.Themes
 import org.handtop.desktop.ui.bevel
@@ -36,6 +50,7 @@ import org.handtop.desktop.ui.roundedRect
 import org.handtop.desktop.ui.selectableBackground
 import org.handtop.desktop.ui.setGlyph
 import org.handtop.desktop.ui.setThemedIcon
+import org.handtop.desktop.ui.showPopupMenu
 import org.handtop.desktop.ui.styleField
 import org.handtop.desktop.wm.TitleAction
 import org.handtop.desktop.wm.WindowContent
@@ -60,6 +75,7 @@ sealed class MusicPage {
  * The Music window: the phone's music as albums, artists, all tracks and folders, and search.
  * It only shows and asks: playback lives in [MusicService], reached through [MusicPlayback].
  */
+@OptIn(UnstableApi::class)
 class MusicContent(context: Context, private val actions: Actions) : LinearLayout(context), WindowContent {
 
     interface Actions {
@@ -91,6 +107,25 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     private val searchField = EditText(context)
     private val sections = LinearLayout(context).apply { orientation = VERTICAL; setPadding(0, 0, 0, dpi(8)) }
     private val sidebar = LinearLayout(context).apply { orientation = VERTICAL }
+    /** In a narrow window: the sections' menu and the search field, above the list. */
+    private val narrowTop = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+    }
+    private val panel = NowPlayingPanel(context, covers)
+    private val bar = PlayerBar(context, covers) { showQueuePopup(it) }
+    private var queuePopup: PopupWindow? = null
+    private var mode = MusicLayout.Mode.FULL
+    private var player: Player? = null
+    private val playerEvents = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) markPlaying()
+        }
+    }
+    private val connection: (MediaController?) -> Unit = { bindPlayer(it) }
+    private var rawX = 0f
+    private var rawY = 0f
 
     private var host: WindowHost? = null
     private var state = State.LOADING
@@ -178,13 +213,48 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
             addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(message, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
+        narrowTop.apply {
+            setPadding(dpi(4), dpi(4), dpi(8), dpi(4))
+            setBackgroundColor(Palette.BAR_BG)
+            addView(ImageButton(context).apply {
+                setThemedIcon(R.drawable.ic_more, Palette.TEXT_SOFT)
+                contentDescription = context.getString(R.string.music_library)
+                tooltipText = contentDescription
+                background = if (bevelled) Themes.current.toolButton(context) else context.selectableBackground(borderless = true)
+                isFocusable = false
+                setOnClickListener { v ->
+                    val at = IntArray(2).also { v.getLocationOnScreen(it) }
+                    sectionsMenu(at[0].toFloat(), at[1] + v.height.toFloat())
+                }
+            }, LayoutParams(dpi(38), dpi(38)))
+        }
+        val centreColumn = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(narrowTop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(centre, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }
         val body = LinearLayout(context).apply {
             orientation = HORIZONTAL
             val gap = if (bevelled) dpi(4) else 0
             addView(sidebar, LayoutParams(dpi(220), LayoutParams.MATCH_PARENT).apply { setMargins(gap, gap, 0, gap) })
-            addView(centre, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(gap, gap, gap, gap) })
+            addView(centreColumn, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(gap, gap, gap, gap) })
+            addView(panel, LayoutParams(dpi(300), LayoutParams.MATCH_PARENT).apply { setMargins(0, gap, gap, gap) })
         }
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        list.setOnItemLongClickListener { _, _, position, _ -> trackMenu(position) }
+        list.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                rawX = e.rawX
+                rawY = e.rawY
+                if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
+                    val position = list.pointToPosition(e.x.toInt(), e.y.toInt())
+                    if (position != ListView.INVALID_POSITION && trackMenu(position)) return@setOnTouchListener true
+                }
+            }
+            false
+        }
         buildSections()
     }
 
@@ -193,8 +263,9 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     override fun attach(host: WindowHost) {
         this.host = host
         MusicPlayback.windowOpen = true
+        MusicPlayback.addConnectionListener(connection)
         // The window brings the player up (its paused queue comes back), so the bar has something to show.
-        MusicPlayback.withController(context) {}
+        MusicPlayback.withController(context) { bindPlayer(it) }
         observer = MediaStoreReader.observe(context) {
             main.removeCallbacks(reload)
             main.postDelayed(reload, RELOAD_DELAY_MS)
@@ -215,8 +286,93 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         main.removeCallbacksAndMessages(null)
         observer?.let { MediaStoreReader.unobserve(context, it) }
         observer = null
+        queuePopup?.dismiss()
+        MusicPlayback.removeConnectionListener(connection)
+        bindPlayer(null)
         covers.clear()
         MusicPlayback.windowOpen = false
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val m = MusicLayout.mode((w / resources.displayMetrics.density).toInt())
+        if (m == mode && oldw != 0) return
+        mode = m
+        post { applyMode() }
+    }
+
+    /** The panel goes first, then the sidebar (its sections into a menu, the search above the list). */
+    private fun applyMode() {
+        panel.visibility = if (mode == MusicLayout.Mode.FULL) VISIBLE else GONE
+        sidebar.visibility = if (mode == MusicLayout.Mode.NARROW) GONE else VISIBLE
+        narrowTop.visibility = if (mode == MusicLayout.Mode.NARROW) VISIBLE else GONE
+        val home = if (mode == MusicLayout.Mode.NARROW) narrowTop else sidebar
+        if (searchField.parent !== home) {
+            (searchField.parent as? ViewGroup)?.removeView(searchField)
+            if (home === sidebar) {
+                sidebar.addView(searchField, 0, LayoutParams(LayoutParams.MATCH_PARENT, dpi(36)).apply { setMargins(dpi(10), dpi(10), dpi(10), dpi(6)) })
+            } else {
+                narrowTop.addView(searchField, LayoutParams(0, dpi(34), 1f).apply { marginStart = dpi(4) })
+            }
+        }
+        bar.setMode(mode)
+        if (mode == MusicLayout.Mode.FULL) queuePopup?.dismiss()
+    }
+
+    private fun bindPlayer(p: Player?) {
+        if (p === player) return
+        player?.removeListener(playerEvents)
+        player = p
+        p?.addListener(playerEvents)
+        bar.bind(p)
+        panel.bind(p)
+        (queuePopup?.contentView as? QueueView)?.bind(p)
+        markPlaying()
+    }
+
+    private fun markPlaying() {
+        val uri = player?.currentMediaItem?.mediaId
+        if (uri == adapter.playingUri) return
+        adapter.playingUri = uri
+        adapter.notifyDataSetChanged()
+    }
+
+    /** The queue over the list, when there is no room for the panel. */
+    private fun showQueuePopup(anchor: View) {
+        queuePopup?.let {
+            it.dismiss()
+            return
+        }
+        val view = QueueView(context)
+        view.bind(player)
+        val width = minOf(dpi(380), this.width - dpi(16))
+        val height = minOf(dpi(460), (this.height * 0.7f).toInt())
+        val popup = PopupWindow(view, width, height, true)
+        popup.applyTheme(context, Themes.current.panel(context, 8f), 8f)
+        popup.setOnDismissListener {
+            view.release()
+            queuePopup = null
+        }
+        queuePopup = popup
+        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        popup.showAtLocation(this, Gravity.NO_GRAVITY, (at[0] + anchor.width - width).coerceAtLeast(0), (at[1] - height).coerceAtLeast(0))
+    }
+
+    // ---- keys ----
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_F && event.isCtrlPressed) {
+                searchField.requestFocus()
+                searchField.selectAll()
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_SPACE && !searchField.hasFocus() && event.repeatCount == 0) {
+                player?.let { Util.handlePlayPauseButtonAction(it) }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onActivated() {
@@ -525,6 +681,58 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         adapter.tilesPerRow = perRow
         adapter.tileCoverPx = coverPx
         if (state == State.READY) render(keepScroll = true)
+    }
+
+    // ---- menus ----
+
+    /** A track's menu (long press or right click); false when the row is not a track. */
+    private fun trackMenu(position: Int): Boolean {
+        val row = adapter.rows.getOrNull(position) as? MusicRow.TrackLine ?: return false
+        val t = row.track
+        val items = listOf(MusicItems.of(t))
+        val entries = ArrayList<MenuEntry?>()
+        entries += MenuEntry(context.getString(R.string.music_play_next)) { addToQueue(items, next = true) }
+        entries += MenuEntry(context.getString(R.string.music_add_to_queue)) { addToQueue(items, next = false) }
+        entries += null
+        if (library.album(t.albumId) != null) {
+            entries += MenuEntry(context.getString(R.string.music_go_album)) { showSection(MusicPage.Album(t.albumId)) }
+        }
+        if (library.artist(t.artist) != null) {
+            entries += MenuEntry(context.getString(R.string.music_go_artist)) { showSection(MusicPage.Artist(t.artist)) }
+        }
+        entries += MenuEntry(context.getString(R.string.music_show_in_folder), R.drawable.ic_folder) {
+            @Suppress("DEPRECATION")
+            val root = Environment.getExternalStorageDirectory().path
+            actions.openFolder(File(Tags.storagePath(t.folder, root)))
+        }
+        showPopupMenu(this, rawX, rawY, entries)
+        return true
+    }
+
+    /** "Play next" right after the current track, or "Add to queue" at the end; an empty queue starts playing. */
+    private fun addToQueue(items: List<MediaItem>, next: Boolean) {
+        MusicPlayback.withController(context) { c ->
+            if (c.mediaItemCount == 0) {
+                c.setMediaItems(items)
+                c.prepare()
+                c.play()
+            } else {
+                c.addMediaItems(if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount, items)
+            }
+        }
+    }
+
+    /** A narrow window's sections: the sidebar's rows as a menu. */
+    private fun sectionsMenu(x: Float, y: Float) {
+        val entries = ArrayList<MenuEntry?>()
+        entries += MenuEntry(context.getString(R.string.music_albums)) { showSection(MusicPage.Albums) }
+        entries += MenuEntry(context.getString(R.string.music_artists)) { showSection(MusicPage.Artists) }
+        entries += MenuEntry(context.getString(R.string.music_all_tracks)) { showSection(MusicPage.Tracks) }
+        if (library.folders.isNotEmpty()) {
+            entries += null
+            for (root in library.folders) entries += MenuEntry(root.name, R.drawable.ic_folder) { showSection(MusicPage.Folder(root.path)) }
+        }
+        showPopupMenu(this, x, y, entries)
     }
 
     // ---- search ----

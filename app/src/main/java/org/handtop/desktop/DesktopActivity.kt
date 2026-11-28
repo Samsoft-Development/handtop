@@ -157,6 +157,13 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SETTINGS_OPEN, area.windows.any { it.content is SettingsContent })
+        outState.putBoolean(STATE_MUSIC_OPEN, area.windows.any { it.content is MusicContent })
+    }
+
+    /** The music notification or the lock screen: the Music window on this display. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == MusicPlayback.ACTION_OPEN_MUSIC) openMusic()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -279,6 +286,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         wayland.mappedToplevels().forEach { toplevelMapped(it) }
         // Re-created after changing the scale: keep the Settings window where the user was.
         if (savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN) == true) openSettings(onPage = true)
+        // The music plays on through a theme change; its window comes back too.
+        if (savedInstanceState?.getBoolean(STATE_MUSIC_OPEN) == true || intent?.action == MusicPlayback.ACTION_OPEN_MUSIC) openMusic()
 
         requestNotificationPermission()
     }
@@ -612,7 +621,10 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                 openTerminalWindow(TermSessions.create(this@DesktopActivity, LinuxEnv.shellSpec(this@DesktopActivity, linuxPath)))
             }
             override fun addToDesktop(dir: File) = addToDesktop(Shortcut.Folder(dir.path, dir.name), dir.name)
-            override fun playAudio(files: List<File>) = MusicPlayback.playFiles(this@DesktopActivity, files)
+            override fun playAudio(files: List<File>) {
+                MusicPlayback.playFiles(this@DesktopActivity, files)
+                openMusic()
+            }
         }, start)
         area.addWindow(DesktopWindow(this, area, content, getString(R.string.app_files), R.drawable.ic_files))
     }
@@ -765,6 +777,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     private companion object {
         const val STATE_SETTINGS_OPEN = "settings_open"
+        const val STATE_MUSIC_OPEN = "music_open"
         const val REQUEST_WALLPAPER = 2
         const val REQUEST_LOCATION = 3
         const val REQUEST_MUSIC = 4

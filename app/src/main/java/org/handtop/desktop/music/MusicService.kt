@@ -24,6 +24,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import org.handtop.desktop.DesktopActivity
 import java.io.File
+import java.util.Random
 import java.util.concurrent.Executors
 
 /**
@@ -54,6 +55,8 @@ class MusicService : MediaSessionService() {
     private var restored = false
     private var pausedSince = SystemClock.elapsedRealtime()
     private var errorsInARow = 0
+    /** A controller has just replaced the queue: shuffle it from the track it starts with. */
+    private var freshQueue = false
 
     override fun onCreate() {
         super.onCreate()
@@ -66,6 +69,7 @@ class MusicService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        player.setShuffleOrder(MusicShuffleOrder(IntArray(0), Random()))
         player.addListener(events)
         covers = CoverBitmapLoader(this)
         val open = PendingIntent.getActivity(
@@ -226,6 +230,10 @@ class MusicService : MediaSessionService() {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
             restored = true
+            if (freshQueue) {
+                freshQueue = false
+                if (player.shuffleModeEnabled) reshuffle()
+            }
             saveAll()
         }
 
@@ -233,7 +241,10 @@ class MusicService : MediaSessionService() {
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = savePosition()
 
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = saveAll()
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled) reshuffle()
+            saveAll()
+        }
 
         override fun onRepeatModeChanged(repeatMode: Int) = saveAll()
 
@@ -248,6 +259,12 @@ class MusicService : MediaSessionService() {
                 player.pause()
             }
         }
+    }
+
+    /** A new shuffled order that starts with the current track, so none is skipped. */
+    private fun reshuffle() {
+        val count = player.mediaItemCount
+        if (count > 1) player.setShuffleOrder(MusicShuffleOrder.shuffled(count, player.currentMediaItemIndex))
     }
 
     // ---- what controllers may do ----
@@ -265,6 +282,17 @@ class MusicService : MediaSessionService() {
             return Futures.immediateFuture(mediaItems.map { it.buildUpon().setUri(it.mediaId).build() }.toMutableList())
         }
 
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            freshQueue = true
+            return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+        }
+
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -279,6 +307,7 @@ class MusicService : MediaSessionService() {
                     return@execute
                 }
                 main.post {
+                    freshQueue = true
                     player.shuffleModeEnabled = saved.queue.shuffle
                     player.repeatMode = saved.queue.repeat
                     result.set(MediaSession.MediaItemsWithStartPosition(saved.items, saved.queue.index, saved.queue.positionMs))

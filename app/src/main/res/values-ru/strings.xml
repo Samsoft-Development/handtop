@@ -376,4 +376,17 @@
     <string name="music_settings">Настройки плеера</string>
     <string name="music_folders_all">Вся музыка</string>
     <string name="music_folders_chosen">Только выбранные папки</string>
+    <string name="music_now_playing">Сейчас играет</string>
+    <string name="music_up_next">Далее в очереди</string>
+    <string name="music_play_next">Играть следующим</string>
+    <string name="music_add_to_queue">Добавить в очередь</string>
+    <string name="music_go_album">Перейти к альбому</string>
+    <string name="music_go_artist">Перейти к исполнителю</string>
+    <string name="music_show_in_folder">Показать в папке</string>
+    <string name="music_remove_from_queue">Убрать из очереди</string>
+    <string name="music_clear_queue">Очистить очередь</string>
+    <string name="music_queue">Очередь</string>
+    <string name="player_shuffle">Перемешать</string>
+    <string name="player_repeat">Повтор</string>
+    <string name="player_volume">Громкость</string>
 </resources>

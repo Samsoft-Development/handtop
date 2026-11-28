@@ -364,4 +364,17 @@
     <string name="music_settings">Player settings</string>
     <string name="music_folders_all">All music</string>
     <string name="music_folders_chosen">Only the chosen folders</string>
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_up_next">Up next</string>
+    <string name="music_play_next">Play next</string>
+    <string name="music_add_to_queue">Add to queue</string>
+    <string name="music_go_album">Go to album</string>
+    <string name="music_go_artist">Go to artist</string>
+    <string name="music_show_in_folder">Show in folder</string>
+    <string name="music_remove_from_queue">Remove from queue</string>
+    <string name="music_clear_queue">Clear queue</string>
+    <string name="music_queue">Queue</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_repeat">Repeat</string>
+    <string name="player_volume">Volume</string>
 </resources>

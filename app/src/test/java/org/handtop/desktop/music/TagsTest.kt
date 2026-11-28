@@ -34,6 +34,13 @@ class TagsTest {
     }
 
     @Test
+    fun storagePathOfAFolder() {
+        assertEquals("/storage/emulated/0/Music/A", Tags.storagePath("Music/A", "/storage/emulated/0"))
+        assertEquals("/storage/1234-5678/Music", Tags.storagePath("1234-5678/Music", "/storage/emulated/0"))
+        assertEquals("/storage/emulated/0", Tags.storagePath("", "/storage/emulated/0"))
+    }
+
+    @Test
     fun discAndNumber() {
         assertEquals(2 to 3, Tags.discAndNumber("3/12", "2/2", null))
         assertEquals(0 to 7, Tags.discAndNumber("7", null, null))
