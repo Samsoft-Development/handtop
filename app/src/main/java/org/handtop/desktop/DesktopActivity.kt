@@ -57,6 +57,7 @@ import org.handtop.desktop.shell.Shortcut
 import org.handtop.desktop.shell.Shortcuts
 import org.handtop.desktop.shell.StartBand
 import org.handtop.desktop.shell.Taskbar
+import org.handtop.desktop.shell.start.StartLists
 import org.handtop.desktop.shell.Touchpad
 import org.handtop.desktop.shell.WallpaperContent
 import org.handtop.desktop.shell.WallpaperDrawable
@@ -608,6 +609,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     }
 
     private fun launchLinuxApp(app: LinuxApp, paths: List<String> = emptyList()) {
+        StartLists.recordLaunch(this, app.id) // the Start menu's "Recent"
         if (app.terminal) {
             // Terminal programs (htop, mc, vim…) get a terminal window of their own.
             val spec = LinuxEnv.commandSpec(this, LinuxApps.commandFor(app, paths)).copy(title = app.name)

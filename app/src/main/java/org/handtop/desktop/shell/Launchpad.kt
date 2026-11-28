@@ -29,6 +29,7 @@ import org.handtop.desktop.R
 import org.handtop.desktop.linux.LinuxApp
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
+import org.handtop.desktop.shell.start.StartCatalog
 import org.handtop.desktop.ui.MenuEntry
 import org.handtop.desktop.ui.Palette
 import org.handtop.desktop.ui.setThemedIcon
@@ -217,7 +218,7 @@ class Launchpad(
             return
         }
         val query = search.text.toString().trim().lowercase(Locale.getDefault())
-        shown = if (query.isEmpty()) apps else apps.filter { app -> query.split(' ').all { it in app.searchText } }
+        shown = if (query.isEmpty()) apps else apps.filter { StartCatalog.matches(it.searchText, query) }
         message.visibility = GONE
         scroll.visibility = VISIBLE
         grid.removeAllViews()
