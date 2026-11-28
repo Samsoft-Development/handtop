@@ -216,10 +216,12 @@ class QueueView(context: Context) : ListView(context) {
     private fun refresh() {
         val p = player
         val before = current
+        val oldOrder = order
         order = p?.let { playOrder(it) } ?: IntArray(0)
         current = p?.currentMediaItemIndex ?: C.INDEX_UNSET
         adapter.notifyDataSetChanged()
-        if (current != before) {
+        // A new track, or a new order (shuffle on): the current one comes into sight.
+        if (current != before || !order.contentEquals(oldOrder)) {
             val at = order.indexOf(current)
             if (at >= 0 && (at < firstVisiblePosition || at > lastVisiblePosition)) setSelectionFromTop(at, dpi(24))
         }

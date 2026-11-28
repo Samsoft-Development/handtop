@@ -20,6 +20,8 @@ data class Track(
     val dateAdded: Long,
     val fileName: String,
     val folder: String,
+    /** The file's type from Android's catalog, e.g. "audio/mpeg" (spares ExoPlayer guessing it from the URI). */
+    val mime: String? = null,
 )
 
 /**

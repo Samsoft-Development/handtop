@@ -821,9 +821,13 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     private fun trackOf(uri: String): Track? =
         uri.substringAfterLast('/').toLongOrNull()?.let { everything.track(it) }?.takeIf { it.uri == uri }
 
-    /** Plays [tracks] from [index]; [shuffle] sets the mode (null keeps it). */
-    private fun play(tracks: List<Track>, index: Int, shuffle: Boolean? = null) =
-        MusicPlayback.play(context, tracks.map(MusicItems::of), index, shuffle)
+    /** Plays [tracks] from [index]; [shuffle] sets the mode (null keeps it). The items are built on a worker. */
+    private fun play(tracks: List<Track>, index: Int, shuffle: Boolean? = null) {
+        worker.execute {
+            val items = tracks.map(MusicItems::of)
+            main.post { if (!closed) MusicPlayback.play(app, items, index, shuffle) }
+        }
+    }
 
     private fun widthChanged() {
         if (listWidth <= 0 || closed) return
@@ -941,7 +945,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         savePlaylists(playlists.map { if (it.id == id) change(it) else it })
 
     private fun newPlaylist(tracks: List<Track> = emptyList()) {
-        context.askName(R.string.music_new_playlist, context.getString(R.string.music_new_playlist_name), R.string.music_create) { name ->
+        context.askName(R.string.music_new_playlist_name, context.getString(R.string.music_new_playlist_name), R.string.music_create) { name ->
             val created = Playlists.add(Playlist(UUID.randomUUID().toString(), name, emptyList()), tracks)
             savePlaylists(playlists + created)
             if (tracks.isEmpty()) showSection(MusicPage.Playlist(created.id))
@@ -951,7 +955,7 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
     private fun playlistRowMenu(p: Playlist, x: Float, y: Float) {
         showPopupMenu(this, x, y, listOf(
             MenuEntry(context.getString(R.string.music_rename)) {
-                context.askName(R.string.music_rename, p.name, R.string.music_rename) { name -> editPlaylist(p.id) { it.copy(name = name) } }
+                context.askName(R.string.music_rename_title, p.name, R.string.music_rename_button) { name -> editPlaylist(p.id) { it.copy(name = name) } }
             },
             MenuEntry(context.getString(R.string.music_delete_playlist), tint = Palette.CLOSE_HOVER) { confirmDelete(p) },
         ))

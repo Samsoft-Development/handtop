@@ -29,7 +29,7 @@ object MediaStoreReader {
     /** Every music track, or null when HandTop may not read them. Slow: call off the main thread. */
     fun load(context: Context): List<Track>? {
         val columns = ArrayList<String>()
-        columns += listOf(Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID, Media.DURATION, Media.DATE_ADDED, Media.DISPLAY_NAME)
+        columns += listOf(Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID, Media.DURATION, Media.DATE_ADDED, Media.DISPLAY_NAME, Media.MIME_TYPE)
         if (Build.VERSION.SDK_INT >= 30) columns += listOf(Media.ALBUM_ARTIST, Media.CD_TRACK_NUMBER, Media.DISC_NUMBER) else columns += Media.TRACK
         if (Build.VERSION.SDK_INT >= 29) columns += listOf(Media.RELATIVE_PATH, Media.VOLUME_NAME) else columns += Media.DATA
         // A refused or failing catalog is no music now, never a crash (this runs on a worker).
@@ -50,6 +50,7 @@ object MediaStoreReader {
         val duration = index(Media.DURATION)
         val added = index(Media.DATE_ADDED)
         val name = index(Media.DISPLAY_NAME)
+        val mime = index(Media.MIME_TYPE)
         val albumArtist = index(Media.ALBUM_ARTIST)
         val cdTrack = if (Build.VERSION.SDK_INT >= 30) index(Media.CD_TRACK_NUMBER) else -1
         val disc = if (Build.VERSION.SDK_INT >= 30) index(Media.DISC_NUMBER) else -1
@@ -80,6 +81,7 @@ object MediaStoreReader {
                 dateAdded = if (added < 0) 0 else c.getLong(added),
                 fileName = fileName,
                 folder = Tags.folder(text(relative), path, text(volume)),
+                mime = text(mime),
             )
         }
         return tracks

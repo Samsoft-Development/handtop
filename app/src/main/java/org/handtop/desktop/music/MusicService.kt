@@ -273,6 +273,17 @@ class MusicService : MediaSessionService() {
     // ---- what controllers may do ----
 
     private val callback = object : MediaSession.Callback {
+        /**
+         * Android's own session (notification, lock screen, Bluetooth, the widget) gets everything but
+         * the queue: copying thousands of tracks into it on every change stalled the main thread, and
+         * none of them shows the queue.
+         */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (!session.isMediaNotificationController(controller)) return super.onConnect(session, controller)
+            val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailablePlayerCommands(commands).build()
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -281,8 +292,10 @@ class MusicService : MediaSessionService() {
             if (!MusicRules.acceptsItems(controller.packageName, packageName)) {
                 return Futures.immediateFailedFuture(UnsupportedOperationException("Only HandTop adds music"))
             }
-            // The URI does not travel with the item to the session: it is the media id.
-            return Futures.immediateFuture(mediaItems.map { it.buildUpon().setUri(it.mediaId).build() }.toMutableList())
+            // The URI travels with the item only inside HandTop's process; otherwise it is the media id.
+            return Futures.immediateFuture(
+                mediaItems.map { if (it.localConfiguration != null) it else it.buildUpon().setUri(it.mediaId).build() }.toMutableList(),
+            )
         }
 
         override fun onSetMediaItems(

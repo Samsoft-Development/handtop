@@ -301,7 +301,7 @@ class PlayerBar(context: Context, private val covers: CoverLoader, private val o
     }
 
     private companion object {
-        const val TICK_MS = 500L
+        const val TICK_MS = 1000L
         const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
     }
 }

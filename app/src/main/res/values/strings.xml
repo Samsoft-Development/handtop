@@ -388,4 +388,6 @@
     <string name="music_missing">file not found</string>
     <string name="music_playlist_empty">Add tracks from a track\'s menu or drag them here</string>
     <string name="widget_player_open">Open player</string>
+    <string name="music_rename_title">Rename playlist</string>
+    <string name="music_rename_button">Rename</string>
 </resources>

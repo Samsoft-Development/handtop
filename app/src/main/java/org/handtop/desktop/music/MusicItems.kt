@@ -16,6 +16,7 @@ object MusicItems {
     fun of(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.uri)
         .setUri(t.uri)
+        .setMimeType(t.mime)
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(t.title)
@@ -45,11 +46,13 @@ object MusicItems {
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply { putString(URI, uri) })
         var title: String? = null
+        var mime: String? = null
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(file.path)
             fun tag(key: Int) = Tags.clean(retriever.extractMetadata(key))
             title = tag(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            mime = tag(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
             meta.setArtist(tag(MediaMetadataRetriever.METADATA_KEY_ARTIST))
                 .setAlbumTitle(tag(MediaMetadataRetriever.METADATA_KEY_ALBUM))
                 .setAlbumArtist(tag(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))
@@ -70,7 +73,7 @@ object MusicItems {
             }
         }
         meta.setTitle(Tags.title(title, file.name))
-        return MediaItem.Builder().setMediaId(uri).setUri(uri).setMediaMetadata(meta.build()).build()
+        return MediaItem.Builder().setMediaId(uri).setUri(uri).setMimeType(mime).setMediaMetadata(meta.build()).build()
     }
 
     /** The album of a library item (MediaStore's album id), null for a plain file. */

@@ -400,4 +400,6 @@
     <string name="music_missing">файл не найден</string>
     <string name="music_playlist_empty">Добавьте треки через меню трека или перетащите их сюда</string>
     <string name="widget_player_open">Открыть плеер</string>
+    <string name="music_rename_title">Переименовать плейлист</string>
+    <string name="music_rename_button">Переименовать</string>
 </resources>
