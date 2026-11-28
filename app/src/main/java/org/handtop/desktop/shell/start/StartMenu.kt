@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +24,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -100,6 +103,19 @@ class StartMenu(private val context: Context, private val actions: Actions) {
     private var hoverTarget: StartPage? = null
     private val hoverOpen = Runnable { hoverTarget?.let { choose(it) } }
 
+    /** The highlighted row of the right column (arrow keys), or -1. */
+    private var highlight = -1
+    /** The arrow keys move through the sections (after the left arrow) rather than the programs. */
+    private var inSections = false
+    /** Where and how big the menu opened, to come back to after the on-screen keyboard. */
+    private var shownX = 0
+    private var shownFromBottom = 0
+    private var shownHeight = 0
+    /** Only the search box and the results show: the on-screen keyboard takes half the screen. */
+    private var compact = false
+    private val hiddenWhileTyping = ArrayList<View>()
+    private var swallowUp = -1
+
     /** Called when the menu closes, however it closes. */
     var onDismiss: (() -> Unit)? = null
 
@@ -125,42 +141,54 @@ class StartMenu(private val context: Context, private val actions: Actions) {
         setPadding(0, 0, 0, 0)
     }
     private val content: View
+    private val keys = KeyCatcher()
     val popup: PopupWindow
 
     init {
         styleSearch()
-        header?.let { mainColumn.addView(it) }
+        header?.let {
+            mainColumn.addView(it)
+            hiddenWhileTyping += it
+        }
         mainColumn.addView(search, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             val side = context.dpi(10)
             setMargins(side, if (band) context.dpi(8) else context.dpi(2), side, context.dpi(8))
         })
         val columns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         columns.addView(sectionsScroll, LinearLayout.LayoutParams(context.dpi(170), MATCH_PARENT))
+        hiddenWhileTyping += sectionsScroll
         theme.startColumnsLine(context)?.let { line ->
-            columns.addView(View(context).apply { background = line },
-                LinearLayout.LayoutParams(line.intrinsicWidth.coerceAtLeast(1), MATCH_PARENT))
+            val lineView = View(context).apply { background = line }
+            columns.addView(lineView, LinearLayout.LayoutParams(line.intrinsicWidth.coerceAtLeast(1), MATCH_PARENT))
+            hiddenWhileTyping += lineView
         }
         columns.addView(programs, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         mainColumn.addView(columns, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         if (theme.startFooterFill == null) {
-            mainColumn.addView(menuDivider(context), LinearLayout.LayoutParams(MATCH_PARENT, theme.dividerHeight(context)).apply {
+            val divider = menuDivider(context)
+            mainColumn.addView(divider, LinearLayout.LayoutParams(MATCH_PARENT, theme.dividerHeight(context)).apply {
                 setMargins(context.dpi(8), context.dpi(4), context.dpi(8), 0)
             })
+            hiddenWhileTyping += divider
         }
         mainColumn.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        hiddenWhileTyping += footer
 
         content = if (!band) mainColumn.apply { setPadding(context.dpi(6), context.dpi(8), context.dpi(6), context.dpi(4)) }
         else LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             val edge = context.dpi(3)
             setPadding(edge, edge, edge, edge)
-            addView(StartBand(context), LinearLayout.LayoutParams(context.dpi(26), MATCH_PARENT))
+            val startBand = StartBand(context)
+            addView(startBand, LinearLayout.LayoutParams(context.dpi(26), MATCH_PARENT))
+            hiddenWhileTyping += startBand
             addView(mainColumn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         }
+        keys.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Something other than the search box holds the focus: no keyboard pops up on its own.
         content.isFocusableInTouchMode = true
 
-        popup = PopupWindow(content, WRAP_CONTENT, WRAP_CONTENT, true).apply {
+        popup = PopupWindow(keys, WRAP_CONTENT, WRAP_CONTENT, true).apply {
             applyTheme(context, theme.panel(context, 14f), 20f)
             isOutsideTouchable = true
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
@@ -180,8 +208,35 @@ class StartMenu(private val context: Context, private val actions: Actions) {
         popup.width = width
         popup.height = height(width, availableHeight)
         popup.showAtLocation(root, Gravity.BOTTOM or Gravity.START, x, fromBottom)
-        content.requestFocus()
+        shownX = x
+        shownFromBottom = fromBottom
+        shownHeight = popup.height
+        val config = context.resources.configuration
+        if (StartRules.focusSearchOnOpen(config.keyboard, config.hardKeyboardHidden)) search.requestFocus() else content.requestFocus()
         if (installed) rescan()
+    }
+
+    /**
+     * The on-screen keyboard came up ([visible], covering [coverPx] of the window's bottom) or
+     * went away. While it is up the menu keeps only the search box and the results, above it.
+     */
+    fun onKeyboard(visible: Boolean, coverPx: Int) {
+        if (!popup.isShowing || visible == compact) return
+        val root = desktop ?: return
+        compact = visible
+        hiddenWhileTyping.forEach { it.visibility = if (visible) View.GONE else View.VISIBLE }
+        if (!visible) {
+            popup.update(shownX, shownFromBottom, popup.width, shownHeight)
+            return
+        }
+        val desk = IntArray(2)
+        root.getLocationOnScreen(desk)
+        val frame = Rect()
+        root.getWindowVisibleDisplayFrame(frame)
+        val gap = context.dpi(6)
+        val bottom = desk[1] + root.height - coverPx - gap
+        val top = maxOf(frame.top, desk[1]) + gap
+        popup.update(shownX, coverPx + gap, popup.width, (bottom - top).coerceAtLeast(programRowPx * 3))
     }
 
     fun dismiss() = popup.dismiss()
@@ -265,6 +320,7 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             }
             is StartPage.Section -> sections[p.section].orEmpty().map { Row.Program(StartItem.Linux(it)) }
         }
+        highlight = -1
         adapter.notifyDataSetChanged()
         programs.setSelection(0)
     }
@@ -349,10 +405,18 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             background = roundedRect(Palette.FIELD_BG, context.dp(8f))
             setPadding(context.dpi(10), context.dpi(7), context.dpi(10), context.dpi(7))
         }
+        // The on-screen keyboard's search key: start the highlighted program or the first one.
+        setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                openHighlightedOrFirst()
+                true
+            } else false
+        }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                inSections = false
                 rebuildSections() // the chosen row shows only while nothing is searched
                 rebuildPrograms()
             }
@@ -427,8 +491,15 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             }
         }
 
-        fun bind(item: StartItem) {
+        fun bind(item: StartItem, highlighted: Boolean) {
             this.item = item
+            if (highlighted) {
+                view.background = chosenBackground()
+                label.setTextColor(theme.colors.selectionText)
+            } else {
+                view.background = theme.menuItemBackground(context)
+                label.styleMenuText(enabled = true)
+            }
             when (item) {
                 is StartItem.HandTop -> {
                     val (res, name) = DesktopIcons.builtIn(item.id)
@@ -479,7 +550,7 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             when (val row = rows[position]) {
                 is Row.Program -> {
                     val holder = convertView?.tag as? ProgramRow ?: ProgramRow()
-                    holder.bind(row.item)
+                    holder.bind(row.item, position == highlight)
                     holder.view
                 }
                 is Row.Message -> messageRow(row) // a hint or two at most: not worth recycling
@@ -535,6 +606,89 @@ class StartMenu(private val context: Context, private val actions: Actions) {
             popup.dismiss()
             action()
         }
+    }
+
+    // ---- keys ----
+
+    /** The menu's outermost view: it sees every key first (Esc, Enter, arrows), wherever the focus is. */
+    private inner class KeyCatcher : FrameLayout(context) {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean = onKey(event) || super.dispatchKeyEvent(event)
+
+        // Esc reaches the keyboard app first while the search box has the focus, and Samsung's turns
+        // it into Back, which would close the menu instead of clearing the search: take it before.
+        override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean =
+            (event.keyCode == KeyEvent.KEYCODE_ESCAPE && onKey(event)) || super.dispatchKeyEventPreIme(event)
+    }
+
+    private fun onKey(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (event.keyCode != swallowUp) return false
+            swallowUp = -1
+            return true // its press was ours
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val empty = query().isEmpty()
+        val handled = when (event.keyCode) {
+            KeyEvent.KEYCODE_ESCAPE -> {
+                when (StartRules.onEscape(query())) {
+                    EscapeResult.CLEAR_QUERY -> search.setText("")
+                    EscapeResult.CLOSE -> popup.dismiss()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (inSections) {
+                    inSections = false
+                    moveHighlight(1)
+                } else openHighlightedOrFirst()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (inSections) movePage(1) else moveHighlight(1)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (inSections) movePage(-1) else moveHighlight(-1)
+                true
+            }
+            // Left and right go between the columns while nothing is typed; with text they move the cursor.
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (empty && !inSections) {
+                inSections = true
+                highlight = -1
+                adapter.notifyDataSetChanged()
+                true
+            } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (empty && inSections) {
+                inSections = false
+                moveHighlight(1)
+                true
+            } else false
+            else -> false
+        }
+        if (handled) swallowUp = event.keyCode
+        return handled
+    }
+
+    /** The highlight to the next (or previous) program of the right column; above the first is the search box. */
+    private fun moveHighlight(delta: Int) {
+        val programRows = rows.indices.filter { rows[it] is Row.Program }
+        if (programRows.isEmpty()) return
+        highlight = if (delta > 0) programRows.firstOrNull { it > highlight } ?: highlight
+        else programRows.lastOrNull { it < highlight } ?: -1
+        adapter.notifyDataSetChanged()
+        if (highlight >= 0) programs.smoothScrollToPosition(highlight)
+    }
+
+    /** The next (or previous) list of the left column. */
+    private fun movePage(delta: Int) {
+        val pages = listOf(StartPage.Favorites, StartPage.Recent, StartPage.All) + sections.keys.map { StartPage.Section(it) }
+        val i = pages.indexOf(page).coerceAtLeast(0)
+        choose(pages[(i + delta).coerceIn(0, pages.size - 1)])
+    }
+
+    private fun openHighlightedOrFirst() {
+        val row = rows.getOrNull(highlight) as? Row.Program ?: rows.firstOrNull { it is Row.Program } as? Row.Program
+        row?.let { open(it.item) }
     }
 
     // ---- icons ----

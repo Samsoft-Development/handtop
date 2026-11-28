@@ -268,6 +268,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             taskbar.visibility = if (imeVisible) View.GONE else View.VISIBLE
             imeUp = imeVisible
             imeCover = ime.bottom - bars.bottom - taskbar.layoutParams.height
+            startMenuView?.onKeyboard(imeVisible, ime.bottom)
             updateLinuxKeys()
             WindowInsetsCompat.CONSUMED
         }
