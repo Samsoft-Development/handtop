@@ -14,6 +14,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.graphics.Point
 import android.net.Uri
 import android.text.TextUtils
 import android.util.Log
@@ -57,6 +61,8 @@ import org.handtop.desktop.shell.SettingsContent
 import org.handtop.desktop.shell.Shortcut
 import org.handtop.desktop.shell.Shortcuts
 import org.handtop.desktop.shell.Taskbar
+import org.handtop.desktop.shell.OrientationChoice
+import org.handtop.desktop.shell.PhoneOrientation
 import org.handtop.desktop.shell.start.StartLists
 import org.handtop.desktop.shell.start.StartMenu
 import org.handtop.desktop.shell.Touchpad
@@ -124,6 +130,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     /** System density and display kind this activity's interface scale was computed for. */
     private var systemDpi = 0
     private var onDesktopDisplay = false
+    /** HandTop is on a phone's own screen (see [PhoneOrientation.isPhoneScreen]): the orientation setting applies. */
+    private var phoneScreen = false
+    /** Android's rotation lock changed: Automatic stays put while it is on, follows the phone when it is off. */
+    private val rotationLock = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = applyOrientation()
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -135,6 +147,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyOrientation()
         // Moved between the phone and DeX, or the system density changed: the scale override
         // was computed for the old screen, so build the desktop again (sessions survive).
         if (UiScale.systemDpi(this) != systemDpi || UiScale.isDesktop(baseContext) != onDesktopDisplay) {
@@ -176,6 +189,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         Themes.load(this)
         setTheme(if (Themes.current.light) R.style.Theme_HandTop_Light else R.style.Theme_HandTop)
         super.onCreate(savedInstanceState)
+        applyOrientation() // before the window shows: a portrait choice starts upright
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Exclusive full screen, drawing under the camera cutout too: the taskbar replaces
         // Android's status bar.
@@ -312,6 +326,47 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         if (hasFocus) window.hideSystemBars()
         // Something may have been copied in another app meanwhile: offer it to Linux.
         if (hasFocus) WaylandServer.get(this).clipboard.syncFromAndroid()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), false, rotationLock)
+        applyOrientation() // the lock may have changed while HandTop was away
+    }
+
+    override fun onStop() {
+        contentResolver.unregisterContentObserver(rotationLock)
+        super.onStop()
+    }
+
+    /**
+     * Asks Android for the orientation chosen in Settings, on a phone's own screen only (DeX, a
+     * monitor or a tablet: the system decides, as before). Called on create, on a choice, on
+     * the rotation lock changing and on every configuration change.
+     */
+    private fun applyOrientation() {
+        phoneScreen = PhoneOrientation.isPhoneScreen(onDesktopDisplay, displayShortSide(), systemDpi)
+        val locked = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 0
+        val wanted = PhoneOrientation.requested(PhoneOrientation.choice(this), phoneScreen, locked)
+        if (requestedOrientation != wanted) requestedOrientation = wanted
+    }
+
+    /** The short side of the whole display (pixels), whatever part of it HandTop's window takes. */
+    private fun displayShortSide(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.maximumWindowMetrics.bounds
+            return minOf(bounds.width(), bounds.height())
+        }
+        val size = Point()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(size)
+        return minOf(size.x, size.y)
+    }
+
+    /** Settings → Display → orientation on the phone screen. */
+    private fun chooseOrientation(choice: OrientationChoice) {
+        PhoneOrientation.setChoice(this, choice)
+        applyOrientation()
     }
 
     override fun onResume() {
@@ -679,6 +734,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             openWallpapers = { openWallpapers() },
             touchpadOn = { touchpad.isOn },
             toggleTouchpad = { toggleTouchpad() },
+            phoneScreen = phoneScreen,
+            chooseOrientation = { chooseOrientation(it) },
             startOnPage = onPage,
         ), getString(R.string.app_settings), R.drawable.ic_settings))
     }

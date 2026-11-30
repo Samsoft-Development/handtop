@@ -412,4 +412,11 @@
     <string name="start_section_system">System</string>
     <string name="start_section_preferences">Preferences</string>
     <string name="start_section_other">Other</string>
+
+    <!-- Settings: orientation on the phone screen -->
+    <string name="settings_orientation_title">Orientation on the phone screen</string>
+    <string name="settings_orientation_text">On the phone\'s own screen only; in DeX and on a monitor HandTop always lies on its side.</string>
+    <string name="settings_orientation_landscape">Landscape</string>
+    <string name="settings_orientation_portrait">Portrait</string>
+    <string name="settings_orientation_auto">Automatic</string>
 </resources>

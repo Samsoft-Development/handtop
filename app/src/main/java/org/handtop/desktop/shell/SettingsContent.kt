@@ -81,6 +81,10 @@ class SettingsContent(
     private val toggleTouchpad: () -> Unit,
     /** Saves another theme and rebuilds the desktop with it. */
     private val chooseTheme: (ThemeId) -> Unit,
+    /** HandTop is on a phone's own screen: the orientation choice is shown (see [PhoneOrientation]). */
+    private val phoneScreen: Boolean = false,
+    /** Saves another orientation and turns HandTop now. */
+    private val chooseOrientation: (OrientationChoice) -> Unit = {},
     /** Open on the last category's page even in a narrow window (back after a scale change). */
     private val startOnPage: Boolean = false,
 ) : LinearLayout(context), WindowContent {
@@ -97,6 +101,7 @@ class SettingsContent(
     private val soundButton = context.pushButton()
     private val x11Status = TextView(context)
     private val x11ScaleRow = FrameLayout(context)
+    private val orientationRow = FrameLayout(context)
     private val x11Button = context.pushButton()
     private val notifyHint = TextView(context)
     private val notifyButton = context.pushButton()
@@ -210,6 +215,12 @@ class SettingsContent(
                 addView(body(R.string.settings_scale_text))
                 addView(scaleStatus().styled())
                 addView(scaleChoices(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpi(6) })
+            })
+            // Standing upright or lying on its side: on a phone's own screen only.
+            if (phoneScreen) addView(group(R.string.settings_orientation_title).apply {
+                addView(body(R.string.settings_orientation_text))
+                showOrientation()
+                addView(orientationRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpi(6) })
             })
             // The screen as a touchpad (also: a long press on the taskbar's keyboard button).
             addView(group(R.string.settings_touchpad_title).apply {
@@ -594,6 +605,24 @@ class SettingsContent(
             sublabels = null,
             selected = themes.indexOfFirst { it.first == Themes.current.id },
         ) { chooseTheme(themes[it].first) }
+    }
+
+    /** Landscape, portrait or automatic on the phone's screen; the row shows the new choice at once. */
+    private fun showOrientation() {
+        val options = listOf(
+            OrientationChoice.LANDSCAPE to R.string.settings_orientation_landscape,
+            OrientationChoice.PORTRAIT to R.string.settings_orientation_portrait,
+            OrientationChoice.AUTO to R.string.settings_orientation_auto,
+        )
+        orientationRow.removeAllViews()
+        orientationRow.addView(context.choices(
+            labels = options.map { context.getString(it.second) },
+            sublabels = null,
+            selected = options.indexOfFirst { it.first == PhoneOrientation.choice(context) },
+        ) {
+            chooseOrientation(options[it].first)
+            showOrientation()
+        })
     }
 
     /** Sharp X11 programs (they scale themselves) or scaled by HandTop; see [X11ScaleMode]. */

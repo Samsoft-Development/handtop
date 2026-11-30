@@ -424,4 +424,11 @@
     <string name="start_section_system">Системные</string>
     <string name="start_section_preferences">Параметры</string>
     <string name="start_section_other">Другие</string>
+
+    <!-- Settings: orientation on the phone screen -->
+    <string name="settings_orientation_title">Ориентация на экране телефона</string>
+    <string name="settings_orientation_text">Только на экране телефона; в DeX и на мониторе HandTop всегда горизонтальный.</string>
+    <string name="settings_orientation_landscape">Горизонтально</string>
+    <string name="settings_orientation_portrait">Вертикально</string>
+    <string name="settings_orientation_auto">Автоматически</string>
 </resources>
