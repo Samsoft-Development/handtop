@@ -70,7 +70,38 @@ class Taskbar(
             startWord?.visibility = if (value) GONE else VISIBLE
             status.compact = value
             onWindowsChanged()
+            post { fitCompact() }
         }
+
+    /** The Linux programs' button: in portrait mode it gives way when the window buttons would get no room. */
+    private val appsButton: View
+    private val scroller: HorizontalScrollView
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        post { fitCompact() }
+    }
+
+    /**
+     * In portrait mode at a large interface scale the start button, the keyboard button and the
+     * tray can leave the window buttons no room at all: then the Linux programs' button (also
+     * reachable from Start) makes room for at least two window buttons.
+     */
+    private fun fitCompact() {
+        var fixed = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c === scroller || c === appsButton || c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            fixed += lp.leftMargin + lp.rightMargin + if (lp.width > 0) lp.width else {
+                c.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                c.measuredWidth
+            }
+        }
+        val roomWithApps = width - fixed - (appsButton.layoutParams as LayoutParams).width
+        val shown = if (!compact || roomWithApps >= dpi(MIN_WINDOW_ROOM_DP)) VISIBLE else GONE
+        if (appsButton.visibility != shown) appsButton.visibility = shown
+    }
 
     init {
         orientation = HORIZONTAL
@@ -82,12 +113,12 @@ class Taskbar(
         startButton = if (theme.startLabel) labelledStartButton() else iconButton(R.drawable.ic_handtop, R.string.start_menu, Palette.ACCENT) { onStart(it) }
         addView(startButton, LayoutParams(if (theme.startLabel) LayoutParams.WRAP_CONTENT else dpi(52), LayoutParams.MATCH_PARENT))
         // The Linux programs, as GNOME's "Show Applications".
-        addView(iconButton(R.drawable.ic_apps, R.string.app_linux_apps) { onApps() }.apply { setBarIcon(R.drawable.ic_apps, Palette.TEXT_SOFT) },
-            LayoutParams(dpi(44), LayoutParams.MATCH_PARENT))
+        appsButton = iconButton(R.drawable.ic_apps, R.string.app_linux_apps) { onApps() }.apply { setBarIcon(R.drawable.ic_apps, Palette.TEXT_SOFT) }
+        addView(appsButton, LayoutParams(dpi(44), LayoutParams.MATCH_PARENT))
 
         strip.orientation = HORIZONTAL
         strip.gravity = Gravity.CENTER_VERTICAL
-        val scroller = HorizontalScrollView(context).apply {
+        scroller = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(strip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
@@ -240,5 +271,10 @@ class Taskbar(
         background = Themes.current.barButton(context)
         isFocusable = false
         setOnClickListener(onClick)
+    }
+
+    private companion object {
+        /** Room for two window buttons (icon only) in portrait mode. */
+        const val MIN_WINDOW_ROOM_DP = 96
     }
 }
