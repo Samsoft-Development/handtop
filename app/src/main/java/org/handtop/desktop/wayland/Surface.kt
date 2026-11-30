@@ -3,6 +3,7 @@ package org.handtop.desktop.wayland
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 
 /** What a surface is used for; decides what a commit means. */
 sealed interface SurfaceRole {
@@ -35,7 +36,7 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
     private val pendingBufferDamage = ArrayList<Rect>()
 
     /** Committed content in GPU memory (Android 10+), updated by damage only. */
-    private var frames: HardwareFrames? = null
+    private var frames: GpuFrames? = null
     /** Fallback: committed content copied whole into a software bitmap. */
     private var softwareBitmap: Bitmap? = null
     private var bufferWidth = 0
@@ -272,7 +273,8 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
             bufferHeight = buffer.height
             // Pointer and drag icons need a software bitmap.
             frames = if (role === SurfaceRole.Cursor || role === SurfaceRole.DndIcon) null
-            else HardwareFrames.create(bufferWidth, bufferHeight)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) HardwareFrames.create(bufferWidth, bufferHeight)
+            else null
         }
         val hardware = frames
         if (hardware != null) {

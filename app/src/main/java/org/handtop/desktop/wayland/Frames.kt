@@ -10,6 +10,25 @@ import android.os.Looper
 import androidx.annotation.RequiresApi
 
 /**
+ * A surface's committed pixels kept in GPU memory. An interface with no Android version of its
+ * own: [Surface] holds it on every Android, and only creates [HardwareFrames] (Android 10+)
+ * behind an explicit version check.
+ */
+internal interface GpuFrames {
+    /** The most recently completed buffer. */
+    val current: Bitmap?
+
+    /**
+     * Copies the [damage] (buffer pixels) of [buffer] into the next buffer and makes it current.
+     * Returns false if no hardware buffer could be used (the caller falls back to software).
+     */
+    fun update(buffer: WlBuffer, damage: List<Rect>): Boolean
+
+    /** Frees the buffers (a moment later: the UI may still draw the last frame). */
+    fun release()
+}
+
+/**
  * A surface's committed pixels in GPU memory (AHardwareBuffer wrapped as a hardware Bitmap):
  * the UI draws them without uploading, and each commit copies only the damaged rectangles.
  *
@@ -18,7 +37,7 @@ import androidx.annotation.RequiresApi
  * ("buffer age"), so it is brought up to date with as few copies as possible.
  */
 @RequiresApi(Build.VERSION_CODES.Q)
-internal class HardwareFrames private constructor(val width: Int, val height: Int) {
+internal class HardwareFrames private constructor(val width: Int, val height: Int) : GpuFrames {
 
     private class Slot(val handle: Long, val bitmap: Bitmap) {
         /**
@@ -32,15 +51,10 @@ internal class HardwareFrames private constructor(val width: Int, val height: In
     private var next = 0
     private val rects = IntArray(MAX_RECTS * 4)
 
-    /** The most recently completed buffer. */
-    var current: Bitmap? = null
+    override var current: Bitmap? = null
         private set
 
-    /**
-     * Copies the [damage] (buffer pixels) of [buffer] into the next slot and makes it current.
-     * Returns false if no hardware buffer could be used (the caller falls back to software).
-     */
-    fun update(buffer: WlBuffer, damage: List<Rect>): Boolean {
+    override fun update(buffer: WlBuffer, damage: List<Rect>): Boolean {
         for (slot in slots) slot?.dirty?.let { dirty -> for (r in damage) dirty.op(r, Region.Op.UNION) }
         val slot = slots[next] ?: allocate() ?: return false
         slots[next] = slot
@@ -96,7 +110,7 @@ internal class HardwareFrames private constructor(val width: Int, val height: In
         return index + 1
     }
 
-    fun release() {
+    override fun release() {
         val old = slots.filterNotNull()
         slots.fill(null)
         current = null
@@ -115,8 +129,6 @@ internal class HardwareFrames private constructor(val width: Int, val height: In
         private const val RELEASE_DELAY_MS = 500L
         private val main = Handler(Looper.getMainLooper())
 
-        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-
         /**
          * Qualcomm's gralloc maps the buffer itself, so a lock can stay open (measured: 30 µs
          * per small update instead of 320 µs). Elsewhere a lock may return a shadow copy.
@@ -126,6 +138,6 @@ internal class HardwareFrames private constructor(val width: Int, val height: In
             else Build.HARDWARE.equals("qcom", ignoreCase = true)
 
         fun create(width: Int, height: Int): HardwareFrames? =
-            if (supported && width > 0 && height > 0) HardwareFrames(width, height) else null
+            if (width > 0 && height > 0) HardwareFrames(width, height) else null
     }
 }
