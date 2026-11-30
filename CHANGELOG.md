@@ -3,6 +3,16 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## Unreleased
+
+### Fixes
+
+- Android 8–10: HandTop no longer closes at start once Linux is installed. There, Files and Linux
+  get the phone's files through Android's storage permission (Android 11 and newer keep "All
+  files access").
+- Files shows the folder as soon as access to the phone's files is granted, without going to
+  another folder and back.
+
 ## 0.4.0 — 2026-11-30 · alpha
 
 ### Changes
