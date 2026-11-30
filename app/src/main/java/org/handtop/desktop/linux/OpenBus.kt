@@ -86,7 +86,7 @@ object OpenBus {
                 if (!AndroidOpen.link(starter, target.uri)) Log.w(TAG, "no Android app for ${target.uri}")
             }
             is LinuxPaths.Target.Path -> {
-                val file = LinuxPaths.toAndroid(target.path, LinuxEnv.rootfs(context), FilePlaces.phoneRoot(), LinuxEnv.hasStorageAccess())
+                val file = LinuxPaths.toAndroid(target.path, LinuxEnv.rootfs(context), FilePlaces.phoneRoot(), LinuxEnv.hasStorageAccess(context))
                     ?: return "HandTop cannot see ${target.path} (the phone's storage needs \"All files access\")"
                 val real = FilePlaces.resolve(context, file)
                 if (!real.isFile) return "no such file: ${target.path}"

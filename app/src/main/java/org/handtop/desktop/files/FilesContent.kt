@@ -135,6 +135,8 @@ class FilesContent(
     private val selection = FileSelection<File>()
     private var showHidden = false
     private var loadGeneration = 0
+    /** The folder shows "no access to the phone's files" with its button. */
+    private var waitingForAccess = false
     private var busy = false
 
     // Last pointer input, for click handling (mouse or finger, modifiers, where).
@@ -392,6 +394,11 @@ class FilesContent(
         selection.highlight(from) // show where we came from
     }
 
+    /** Storage access may have changed (back from Android's dialog or settings): list the folder again if it lacked it. */
+    fun accessChanged() {
+        if (waitingForAccess && LinuxEnv.hasStorageAccess(context)) load()
+    }
+
     /** Shows [dir] again: the search results while searching, else the folder. */
     private fun load() {
         if (searching && searchQuery.isNotBlank()) search() else listFolder()
@@ -501,12 +508,13 @@ class FilesContent(
 
     private fun showMessage(unreadable: Boolean, empty: Boolean) {
         message.removeAllViews()
+        waitingForAccess = false
         if (!unreadable && !empty) {
             message.visibility = GONE
             return
         }
         message.visibility = VISIBLE
-        val noAccess = unreadable && FilePlaces.needsStorageAccess(context, dir) && !LinuxEnv.hasStorageAccess()
+        val noAccess = unreadable && FilePlaces.needsStorageAccess(context, dir) && !LinuxEnv.hasStorageAccess(context)
         message.addView(TextView(context).apply {
             setText(
                 when {
@@ -522,6 +530,7 @@ class FilesContent(
             setPadding(dpi(24), 0, dpi(24), dpi(10))
         })
         if (noAccess) {
+            waitingForAccess = true
             message.addView(context.pushButton(context.getString(R.string.files_grant)) { LinuxEnv.requestStorageAccess(context) },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
@@ -834,7 +843,7 @@ class FilesContent(
                     val shown = shownFolder()
                     linux.dropFiles { paths ->
                         val files = paths.mapNotNull { path ->
-                            LinuxPaths.toAndroid(path, LinuxEnv.rootfs(context), FilePlaces.phoneRoot(), LinuxEnv.hasStorageAccess())
+                            LinuxPaths.toAndroid(path, LinuxEnv.rootfs(context), FilePlaces.phoneRoot(), LinuxEnv.hasStorageAccess(context))
                         }.filter { it.exists() }
                         val target = DropRules.target(files, folder, shown)
                         if (files.isNotEmpty() && target != null) dropMenu(files, target, x, y)

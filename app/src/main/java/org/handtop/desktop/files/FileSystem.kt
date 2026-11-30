@@ -71,7 +71,7 @@ object FilePlaces {
         val rootfs = LinuxEnv.rootfs(context).absolutePath
         if (path == rootfs) return "/"
         if (path.startsWith("$rootfs/")) return path.removePrefix(rootfs)
-        if (!LinuxEnv.hasStorageAccess()) return null
+        if (!LinuxEnv.hasStorageAccess(context)) return null
         val phone = phoneRoot().absolutePath
         if (path == phone || path.startsWith("$phone/")) return "/sdcard" + path.removePrefix(phone)
         if (path.startsWith("/storage/")) return path

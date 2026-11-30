@@ -411,8 +411,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     override fun onResume() {
         super.onResume()
-        // Back from Android settings (e.g. storage permission): show the new state.
+        // Back from Android settings or a permission dialog (e.g. storage access): show the new state.
         area.windows.forEach { (it.content as? SettingsContent)?.refresh() }
+        area.windows.forEach { (it.content as? FilesContent)?.accessChanged() }
         icons.setActive(true)
     }
 
@@ -845,6 +846,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         const val REQUEST_WALLPAPER = 2
         const val REQUEST_LOCATION = 3
         const val REQUEST_MUSIC = 4
+        // 5: StorageAccess.REQUEST_CODE (no answer needed: onResume shows the new state).
         /** Height of the key row above the on-screen keyboard. */
         const val LINUX_KEYS_DP = 40
 

@@ -29,7 +29,7 @@ object LinuxBookmarks {
     private class Folder(val uri: String, val label: String, val kdeIcon: String)
 
     fun update(context: Context) {
-        if (!LinuxEnv.isInstalled(context) || !LinuxEnv.hasStorageAccess()) return
+        if (!LinuxEnv.isInstalled(context) || !LinuxEnv.hasStorageAccess(context)) return
         val rootfs = LinuxEnv.rootfs(context)
         val phone = FilePlaces.phoneRoot()
         val wanted = listOf(

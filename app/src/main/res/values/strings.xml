@@ -185,7 +185,7 @@
     <string name="settings_gpu_install">Install the drivers</string>
     <string name="settings_gpu_retry">Try again</string>
     <string name="settings_storage_title">Phone storage</string>
-    <string name="settings_storage_text">Let Linux see your files: they appear as /sdcard. Android asks for “All files access”. Open a new Linux terminal after granting it.</string>
+    <string name="settings_storage_text">Let Linux see your files: they appear as /sdcard. Android asks you to allow access to the phone\'s files. Open a new Linux terminal after granting it.</string>
     <string name="settings_storage_grant">Allow access</string>
     <string name="settings_storage_granted">✓ Access granted — /sdcard in Linux</string>
     <string name="settings_storage_denied">No access</string>
@@ -227,7 +227,7 @@
     <string name="files_menu">Folder menu</string>
     <string name="files_empty">This folder is empty</string>
     <string name="files_unreadable">This folder cannot be opened</string>
-    <string name="files_no_access">HandTop cannot see the phone\'s files yet. Android asks for \"All files access\" — it also lets Linux programs see them as /sdcard.</string>
+    <string name="files_no_access">HandTop cannot see the phone\'s files yet. Allow access to them: Linux programs then see them as /sdcard too.</string>
     <string name="files_grant">Allow access</string>
     <string name="files_free">%1$s free</string>
     <string name="files_open">Open</string>

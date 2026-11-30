@@ -456,7 +456,7 @@ class SettingsContent(
         notifyStatus.setText(if (notifications) R.string.notif_access_granted else R.string.notif_access_denied)
         notifyHint.visibility = if (notifications) View.GONE else View.VISIBLE
         notifyButton.visibility = if (notifications) View.GONE else View.VISIBLE
-        val storage = LinuxEnv.hasStorageAccess()
+        val storage = LinuxEnv.hasStorageAccess(context)
         storageStatus.setText(if (storage) R.string.settings_storage_granted else R.string.settings_storage_denied)
         storageButton.visibility = if (storage) View.GONE else View.VISIBLE
 

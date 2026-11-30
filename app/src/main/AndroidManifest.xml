@@ -11,8 +11,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The weather widget: the approximate location only, asked when the widget is added. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Optional: share the phone's storage with Linux as /sdcard (granted in Settings). -->
+    <!-- Optional: share the phone's storage with Files and with Linux as /sdcard (granted in Settings
+         or Files): "All files access" on Android 11+, the storage permission on Android 8-10. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- The music player: the phone's music (Android 13+; older Android: storage), playing on in
          the background with a notification, the screen off. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
@@ -34,6 +36,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:resizeableActivity="true"
+        android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.HandTop">
 
         <!-- Samsung DeX: keep the app alive when density / display changes. -->

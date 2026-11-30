@@ -3,7 +3,9 @@ package org.handtop.desktop.linux
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.os.Environment
 import android.system.Os
@@ -50,11 +52,27 @@ object LinuxEnv {
         if (File(old, ".handtop-installed").isFile && !new.exists()) old.renameTo(new)
     }
 
-    /** Phone storage is shared with Linux once the user grants "All files access". */
-    fun hasStorageAccess() = Environment.isExternalStorageManager()
+    /**
+     * Phone storage is shared with Files and Linux once the user grants "All files access"
+     * (Android 11+) or the storage permission (Android 8-10, see [StorageAccess]).
+     */
+    fun hasStorageAccess(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else StorageAccess.permissionsFor(Build.VERSION.SDK_INT)
+            .all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    /** Opens Android's "All files access" screen for HandTop (the user decides). */
+    /**
+     * Asks for storage access (the user decides): Android's "All files access" screen, or on
+     * Android 8-10 the storage permission dialog. Coming back resumes the desktop, which shows
+     * the new state.
+     */
     fun requestStorageAccess(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            StorageAccess.activityOf(context)?.requestPermissions(
+                StorageAccess.permissionsFor(Build.VERSION.SDK_INT).toTypedArray(), StorageAccess.REQUEST_CODE,
+            )
+            return
+        }
         val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
         try {
             context.startActivity(intent)
@@ -212,7 +230,7 @@ object LinuxEnv {
         LinuxTheme.install(context, rootfsDir)
         GpuDrivers.register(context)
 
-        val storage = if (hasStorageAccess()) {
+        val storage = if (hasStorageAccess(context)) {
             listOf("-b", "/storage", "-b", "${Environment.getExternalStorageDirectory().absolutePath}:/sdcard")
         } else {
             emptyList()

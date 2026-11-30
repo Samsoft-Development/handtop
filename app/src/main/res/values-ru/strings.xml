@@ -183,7 +183,7 @@
     <string name="settings_gpu_install">Установить драйверы</string>
     <string name="settings_gpu_retry">Повторить</string>
     <string name="settings_storage_title">Память телефона</string>
-    <string name="settings_storage_text">Дайте Linux доступ к вашим файлам: они появятся в /sdcard. Android попросит разрешение «Доступ ко всем файлам». После этого откройте новый терминал Linux.</string>
+    <string name="settings_storage_text">Дайте Linux доступ к вашим файлам: они появятся в /sdcard. Android спросит разрешение на доступ к файлам телефона. После этого откройте новый терминал Linux.</string>
     <string name="settings_storage_grant">Разрешить доступ</string>
     <string name="settings_storage_granted">✓ Доступ есть — в Linux это /sdcard</string>
     <string name="settings_storage_denied">Нет доступа</string>
@@ -225,7 +225,7 @@
     <string name="files_menu">Меню папки</string>
     <string name="files_empty">Папка пуста</string>
     <string name="files_unreadable">Эту папку нельзя открыть</string>
-    <string name="files_no_access">HandTop пока не видит файлы телефона. Android спросит «Доступ ко всем файлам» — он же откроет их Linux-программам в /sdcard.</string>
+    <string name="files_no_access">HandTop пока не видит файлы телефона. Разрешите доступ к ним — тогда и Linux-программы увидят их в /sdcard.</string>
     <string name="files_grant">Разрешить доступ</string>
     <string name="files_free">свободно %1$s</string>
     <string name="files_open">Открыть</string>
