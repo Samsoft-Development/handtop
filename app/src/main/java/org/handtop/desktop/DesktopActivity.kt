@@ -148,6 +148,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyOrientation()
+        updatePortrait()
         // Moved between the phone and DeX, or the system density changed: the scale override
         // was computed for the old screen, so build the desktop again (sessions survive).
         if (UiScale.systemDpi(this) != systemDpi || UiScale.isDesktop(baseContext) != onDesktopDisplay) {
@@ -291,6 +292,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         }
 
+        // Before any window is added: in portrait mode they open full screen.
+        updatePortrait()
+
         // Re-attach sessions that survived an activity re-creation (a scale or theme change, DeX).
         // A start opens no window by itself: the desktop comes up empty, as a desktop does.
         TermSessions.hosts.toList().forEach { openTerminalWindow(it) }
@@ -361,6 +365,15 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealSize(size)
         return minOf(size.x, size.y)
+    }
+
+    /**
+     * Portrait mode of the desktop ("like a phone"): HandTop on a phone's screen, standing
+     * upright — whatever brought it there (the setting, the sensor, Android's split screen).
+     */
+    private fun updatePortrait() {
+        val metrics = resources.displayMetrics
+        area.portrait = PhoneOrientation.portraitDesktop(phoneScreen, metrics.widthPixels, metrics.heightPixels)
     }
 
     /** Settings → Display → orientation on the phone screen. */

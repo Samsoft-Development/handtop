@@ -186,9 +186,25 @@ class DesktopWindow(
     var resizable = true
         set(value) {
             field = value
-            maximizeButton.visibility = if (value) VISIBLE else GONE
+            maximizeButton.visibility = if (value && !portrait) VISIBLE else GONE
             if (!value && mode != Mode.NORMAL) setMode(Mode.NORMAL)
         }
+
+    /** A dialog (over a parent, or of a fixed size): it stays floating, even in portrait mode. */
+    var isDialog = false
+
+    /**
+     * Portrait mode on a phone's screen (not for dialogs): the window stays full screen — no
+     * maximize button, no moving by the title, no double tap to restore.
+     */
+    var portrait = false
+        set(value) {
+            field = value
+            maximizeButton.visibility = if (resizable && !value) VISIBLE else GONE
+        }
+
+    /** The mode the window had when portrait mode began (given back when it ends); null if opened in portrait. */
+    var modeBeforePortrait: Mode? = null
 
     // ---- state ----
 
@@ -253,7 +269,7 @@ class DesktopWindow(
                     dragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!dragging && hypot(ev.rawX - downX, ev.rawY - downY) > slop) {
+                    if (!dragging && !portrait && hypot(ev.rawX - downX, ev.rawY - downY) > slop) {
                         dragging = true
                         area.beginMove(this, downX, downY)
                     }

@@ -26,4 +26,8 @@ class WindowActionsTest {
     fun aWindowOfFixedSizeIsNotMaximized() =
         // A dialog, or a Linux program with a fixed size: no size entry.
         assertEquals(listOf(MINIMIZE, CLOSE), windowActions(minimized = false, maximized = false, resizable = false))
+
+    @Test
+    fun portraitWindowMenuHasNoSizeActions() =
+        assertEquals(listOf(MINIMIZE, CLOSE), windowActions(minimized = false, maximized = true, resizable = true, portrait = true))
 }

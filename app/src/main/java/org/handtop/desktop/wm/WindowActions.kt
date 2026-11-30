@@ -8,8 +8,9 @@ enum class WindowAction { RESTORE, MINIMIZE, MAXIMIZE, NORMAL_SIZE, CLOSE }
  * back its normal size (only a [resizable] window), close it. Also the way to a window that
  * was dragged off the screen, whose title bar buttons cannot be reached.
  */
-fun windowActions(minimized: Boolean, maximized: Boolean, resizable: Boolean): List<WindowAction> = buildList {
+fun windowActions(minimized: Boolean, maximized: Boolean, resizable: Boolean, portrait: Boolean = false): List<WindowAction> = buildList {
     add(if (minimized) WindowAction.RESTORE else WindowAction.MINIMIZE)
-    if (resizable) add(if (maximized) WindowAction.NORMAL_SIZE else WindowAction.MAXIMIZE)
+    // In portrait mode every window stays full screen: no size entries.
+    if (resizable && !portrait) add(if (maximized) WindowAction.NORMAL_SIZE else WindowAction.MAXIMIZE)
     add(WindowAction.CLOSE)
 }

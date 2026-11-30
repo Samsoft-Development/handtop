@@ -55,6 +55,30 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     var activeWindow: DesktopWindow? = null
         private set
 
+    /**
+     * Portrait mode on a phone's screen ("like a phone", see PhoneOrientation.portraitDesktop):
+     * every window but a dialog is full screen and cannot be moved, resized or restored; each
+     * keeps the mode it had and gets it back when portrait mode ends.
+     */
+    var portrait = false
+        set(value) {
+            if (field == value) return
+            field = value
+            setSnapPreview(null)
+            for (w in openOrder) {
+                if (w.isDialog) continue
+                if (value) {
+                    w.modeBeforePortrait = w.mode
+                    w.setMode(Mode.MAXIMIZED)
+                } else {
+                    w.setMode(PortraitWindows.modeAfter(w.modeBeforePortrait))
+                    w.modeBeforePortrait = null
+                }
+                w.portrait = value
+            }
+            requestLayout()
+        }
+
     /** Phone-sized area: windows open maximized and side snapping is off. */
     val isCompact: Boolean
         get() {
@@ -163,7 +187,13 @@ class DesktopArea(context: Context) : ViewGroup(context) {
         // Before the desktop's first layout (the activity is being created) its size is only
         // guessed and the icons aren't laid out yet: place the window again once they are.
         if (width == 0 || height == 0) unplaced += placement
-        if (isCompact && !dialog) window.setMode(Mode.MAXIMIZED)
+        window.isDialog = dialog
+        if ((isCompact || portrait) && !dialog) window.setMode(Mode.MAXIMIZED)
+        // Opened in portrait: full screen now; normal, at the size placed above, when portrait ends.
+        if (portrait && !dialog) {
+            window.portrait = true
+            window.modeBeforePortrait = null
+        }
 
         openOrder += window
         addView(window)
@@ -232,7 +262,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun toggleMaximize(window: DesktopWindow) {
-        if (!window.resizable) return
+        if (!window.resizable || window.portrait) return
         window.setMode(if (window.mode == Mode.MAXIMIZED) Mode.NORMAL else Mode.MAXIMIZED)
     }
 
@@ -387,6 +417,8 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun moveTo(window: DesktopWindow, rawX: Float, rawY: Float) {
+        // Turned to portrait mid-drag: the window is full screen now; its remembered place stays.
+        if (window.portrait) return
         val x = localX(rawX)
         val y = localY(rawY)
         window.bounds.offsetTo((x - grabDx).toInt(), (y - grabDy).toInt())
@@ -395,6 +427,10 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun endMove(window: DesktopWindow, rawX: Float, rawY: Float, cancelled: Boolean = false) {
+        if (window.portrait) {
+            setSnapPreview(null)
+            return
+        }
         val snap = if (cancelled) null else snapModeAt(localX(rawX), localY(rawY))
         setSnapPreview(null)
         if (snap != null) {

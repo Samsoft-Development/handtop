@@ -193,7 +193,7 @@ class Taskbar(
     private fun showWindowMenu(button: View, w: DesktopWindow) {
         onWindowButton()
         val at = IntArray(2).also { button.getLocationOnScreen(it) }
-        val entries = windowActions(w.minimized, w.mode == DesktopWindow.Mode.MAXIMIZED, w.resizable).map { action ->
+        val entries = windowActions(w.minimized, w.mode == DesktopWindow.Mode.MAXIMIZED, w.resizable, portrait = area.portrait).map { action ->
             when (action) {
                 WindowAction.RESTORE -> MenuEntry(context.getString(R.string.action_restore), R.drawable.ic_win_restore) { area.activate(w) }
                 WindowAction.MINIMIZE -> MenuEntry(context.getString(R.string.action_minimize), R.drawable.ic_win_minimize) { area.minimize(w) }
