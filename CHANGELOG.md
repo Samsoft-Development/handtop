@@ -7,6 +7,12 @@ dates of the earlier ones are when they were finished.
 
 ### Changes
 
+- **Portrait on the phone**: Settings → Display → Orientation on the phone screen — Landscape
+  (as before), Portrait or Automatic (follows the phone; stays put while Android's rotation lock
+  is on). Standing upright HandTop works like a phone: every window full screen, a compact
+  taskbar (window icons, keyboard, notifications, battery, time), desktop icons stay where they
+  are on the landscape desktop. Turning never stops terminals, Linux programs or music; windows
+  get their places back in landscape. DeX, monitors and tablets are not affected.
 - A new **Start menu** in two columns: a search box on top; on the left Favorites, Recent, All
   programs and the Linux programs by section, as on any Linux desktop (Internet, Office,
   Graphics, Multimedia, Games, Development, Education, Science, Accessories, System,
