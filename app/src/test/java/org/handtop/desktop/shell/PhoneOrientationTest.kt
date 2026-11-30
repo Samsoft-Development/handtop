@@ -24,19 +24,32 @@ class PhoneOrientationTest {
 
     @Test
     fun requestedOrientationOnThePhone() {
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, PhoneOrientation.requested(OrientationChoice.LANDSCAPE, true, false))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, PhoneOrientation.requested(OrientationChoice.PORTRAIT, true, true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, PhoneOrientation.requested(OrientationChoice.LANDSCAPE, phone = true, desktop = false, rotationLocked = false))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, PhoneOrientation.requested(OrientationChoice.PORTRAIT, phone = true, desktop = false, rotationLocked = true))
     }
 
     @Test
     fun automaticFollowsTheLock() {
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_USER, PhoneOrientation.requested(OrientationChoice.AUTO, true, rotationLocked = false))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, PhoneOrientation.requested(OrientationChoice.AUTO, true, rotationLocked = true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_USER, PhoneOrientation.requested(OrientationChoice.AUTO, phone = true, desktop = false, rotationLocked = false))
     }
 
     @Test
-    fun elsewhereTheSystemDecides() =
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, PhoneOrientation.requested(OrientationChoice.PORTRAIT, false, false))
+    fun automaticWithTheLockKeepsHowHandTopStood() {
+        // Not Android's LOCKED: that is the display's last rotation (the launcher's, upright), not HandTop's.
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            PhoneOrientation.requested(OrientationChoice.AUTO, phone = true, desktop = false, rotationLocked = true, heldPortrait = false))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            PhoneOrientation.requested(OrientationChoice.AUTO, phone = true, desktop = false, rotationLocked = true, heldPortrait = true))
+    }
+
+    @Test
+    fun desktopDisplayIsLeftToTheSystem() =
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, PhoneOrientation.requested(OrientationChoice.PORTRAIT, phone = false, desktop = true, rotationLocked = false))
+
+    @Test
+    fun tabletStaysLandscapeAsBefore() =
+        // A tablet or an unfolded Fold: as the manifest always held it (Android 16+ may ignore it there).
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, PhoneOrientation.requested(OrientationChoice.PORTRAIT, phone = false, desktop = false, rotationLocked = false))
 
     @Test
     fun portraitDesktopOnlyOnAPhoneStanding() {

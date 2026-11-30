@@ -63,6 +63,7 @@ import org.handtop.desktop.shell.Shortcuts
 import org.handtop.desktop.shell.Taskbar
 import org.handtop.desktop.shell.OrientationChoice
 import org.handtop.desktop.shell.PhoneOrientation
+import org.handtop.desktop.wm.PortraitWindows
 import org.handtop.desktop.shell.start.StartLists
 import org.handtop.desktop.shell.start.StartMenu
 import org.handtop.desktop.shell.start.StartRules
@@ -360,7 +361,20 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     private fun applyOrientation() {
         phoneScreen = PhoneOrientation.isPhoneScreen(onDesktopDisplay, displayShortSide(), systemDpi)
         val locked = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 0
-        val wanted = PhoneOrientation.requested(PhoneOrientation.choice(this), phoneScreen, locked)
+        val choice = PhoneOrientation.choice(this)
+        // Automatic under the rotation lock keeps HandTop as it stood when the lock came on, also
+        // after Home, the lock screen or a restart (Android's LOCKED would take the launcher's).
+        var held = PhoneOrientation.heldPortrait(this)
+        if (choice == OrientationChoice.AUTO && phoneScreen) {
+            if (!locked) {
+                if (held != null) PhoneOrientation.setHeld(this, null)
+                held = null
+            } else if (held == null) {
+                held = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                PhoneOrientation.setHeld(this, held)
+            }
+        }
+        val wanted = PhoneOrientation.requested(choice, phoneScreen, onDesktopDisplay, locked, held == true)
         if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
@@ -391,6 +405,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     /** Settings → Display → orientation on the phone screen. */
     private fun chooseOrientation(choice: OrientationChoice) {
         PhoneOrientation.setChoice(this, choice)
+        PhoneOrientation.setHeld(this, null) // Automatic chosen under the lock holds how HandTop stands now
         applyOrientation()
     }
 
@@ -641,7 +656,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             }
             override fun setMaximized(maximized: Boolean) {
                 if (maximized) area.activate(window)
-                if (window.resizable) window.setMode(if (maximized) DesktopWindow.Mode.MAXIMIZED else DesktopWindow.Mode.NORMAL)
+                // In portrait mode the window stays full screen, whatever its own title bar asks.
+                val keep = PortraitWindows.clientMaximized(window.portrait, maximized)
+                if (window.resizable) window.setMode(if (keep) DesktopWindow.Mode.MAXIMIZED else DesktopWindow.Mode.NORMAL)
             }
             override fun minimize() = area.minimize(window)
             override fun isMaximized() = window.mode == DesktopWindow.Mode.MAXIMIZED

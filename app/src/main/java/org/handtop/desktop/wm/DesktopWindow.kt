@@ -193,6 +193,9 @@ class DesktopWindow(
     /** A dialog (over a parent, or of a fixed size): it stays floating, even in portrait mode. */
     var isDialog = false
 
+    /** The window a dialog belongs to: after a turn the dialog is centred over it again. */
+    var dialogParent: DesktopWindow? = null
+
     /**
      * Portrait mode on a phone's screen (not for dialogs): the window stays full screen — no
      * maximize button, no moving by the title, no double tap to restore.

@@ -134,10 +134,25 @@ class DesktopArea(context: Context) : ViewGroup(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        // Turned (not just the on-screen keyboard): dialogs stay centred over their windows.
+        if (oldw > 0 && w != oldw) recentreDialogs(w, h)
         if (w > 0 && h > 0 && unplaced.isNotEmpty()) {
             unplaced.forEach { if (it.window.parent === this) place(it) }
             unplaced.clear()
         }
+    }
+
+    /** Every floating dialog centred again over its parent's new frame (or the area), after a turn. */
+    private fun recentreDialogs(aw: Int, ah: Int) {
+        val over = Rect()
+        for (d in openOrder) {
+            if (!d.isDialog || d.mode != Mode.NORMAL) continue
+            val parent = d.dialogParent
+            if (parent != null && parent in openOrder && !parent.minimized) frameOf(parent, aw, ah, over) else over.set(0, 0, aw, ah)
+            val (left, top) = PortraitWindows.centredOver(over.left, over.top, over.width(), over.height(), d.bounds.width(), d.bounds.height(), aw, ah)
+            d.bounds.offsetTo(left, top)
+        }
+        requestLayout()
     }
 
     /**
@@ -188,6 +203,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
         // guessed and the icons aren't laid out yet: place the window again once they are.
         if (width == 0 || height == 0) unplaced += placement
         window.isDialog = dialog
+        window.dialogParent = parent
         if ((isCompact || portrait) && !dialog) window.setMode(Mode.MAXIMIZED)
         // Opened in portrait: full screen now; normal, at the size placed above, when portrait ends.
         if (portrait && !dialog) {
@@ -397,6 +413,8 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     // ---- moving ----
 
     fun beginMove(window: DesktopWindow, rawX: Float, rawY: Float) {
+        // Portrait mode: full screen stays full screen, also for a program's own title bar.
+        if (window.portrait) return
         val x = localX(rawX)
         val y = localY(rawY)
         frameOf(window, width, height, frame)
@@ -466,6 +484,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     // ---- resizing ----
 
     fun beginResize(window: DesktopWindow, edges: Int, rawX: Float, rawY: Float) {
+        if (window.portrait) return
         frameOf(window, width, height, frame)
         window.bounds.set(frame)
         gestureStart.set(frame)
@@ -475,6 +494,8 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun resizeTo(window: DesktopWindow, rawX: Float, rawY: Float) {
+        // Turned to portrait mid-resize: the window is full screen now; its remembered size stays.
+        if (window.portrait) return
         val dx = (rawX - startRawX).toInt()
         val dy = (rawY - startRawY).toInt()
         val s = gestureStart
@@ -508,6 +529,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun endResize(window: DesktopWindow) {
+        if (window.portrait) return
         frameOf(window, width, height, frame)
         window.bounds.set(frame)
         resizeEdges = 0
