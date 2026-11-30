@@ -70,6 +70,23 @@ class StatusArea(context: Context) : LinearLayout(context) {
     private val dataType = label("", 10f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) }
     private val batteryIcon = BatteryIcon(context)
     private val batteryText = label("", 13f)
+    /** The date under the time (hidden in portrait mode). */
+    private var dateLine: View? = null
+
+    /**
+     * Portrait mode on a phone's screen: only the bell with its count, the battery icon and the
+     * time stay; the network icons, the battery percent, the latest notifications' icons and
+     * the date make room for the window buttons.
+     */
+    var compact = false
+        set(value) {
+            field = value
+            val shown = if (value) GONE else VISIBLE
+            networkGroup.visibility = shown
+            batteryText.visibility = shown
+            notifyIcons.visibility = shown
+            dateLine?.visibility = shown
+        }
     private val networkGroup: LinearLayout
     private val batteryGroup: LinearLayout
 
@@ -417,6 +434,7 @@ class StatusArea(context: Context) : LinearLayout(context) {
         }
         box.addView(time, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         box.addView(date, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        dateLine = date
         return box
     }
 

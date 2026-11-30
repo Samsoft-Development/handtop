@@ -65,6 +65,7 @@ import org.handtop.desktop.shell.OrientationChoice
 import org.handtop.desktop.shell.PhoneOrientation
 import org.handtop.desktop.shell.start.StartLists
 import org.handtop.desktop.shell.start.StartMenu
+import org.handtop.desktop.shell.start.StartRules
 import org.handtop.desktop.shell.Touchpad
 import org.handtop.desktop.shell.WallpaperContent
 import org.handtop.desktop.shell.WallpaperDrawable
@@ -130,6 +131,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     /** System density and display kind this activity's interface scale was computed for. */
     private var systemDpi = 0
     private var onDesktopDisplay = false
+    /** The orientation the desktop was laid out for: a turn closes the open menus. */
+    private var shownOrientation = Configuration.ORIENTATION_UNDEFINED
     /** HandTop is on a phone's own screen (see [PhoneOrientation.isPhoneScreen]): the orientation setting applies. */
     private var phoneScreen = false
     /** Android's rotation lock changed: Automatic stays put while it is on, follows the phone when it is off. */
@@ -148,6 +151,11 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyOrientation()
+        // Turned: menus were placed for the old size (the Start menu would hang off the screen).
+        if (newConfig.orientation != shownOrientation) {
+            shownOrientation = newConfig.orientation
+            Popups.showing().forEach { it.dismiss() }
+        }
         updatePortrait()
         // Moved between the phone and DeX, or the system density changed: the scale override
         // was computed for the old screen, so build the desktop again (sessions survive).
@@ -293,6 +301,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
 
         // Before any window is added: in portrait mode they open full screen.
+        shownOrientation = resources.configuration.orientation
         updatePortrait()
 
         // Re-attach sessions that survived an activity re-creation (a scale or theme change, DeX).
@@ -373,7 +382,10 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
      */
     private fun updatePortrait() {
         val metrics = resources.displayMetrics
-        area.portrait = PhoneOrientation.portraitDesktop(phoneScreen, metrics.widthPixels, metrics.heightPixels)
+        val portrait = PhoneOrientation.portraitDesktop(phoneScreen, metrics.widthPixels, metrics.heightPixels)
+        area.portrait = portrait
+        taskbar.compact = portrait
+        icons.dragEnabled = !portrait
     }
 
     /** Settings → Display → orientation on the phone screen. */
@@ -546,7 +558,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             Shortcuts.restoreBuiltIns(this)
         }
         // Forget where icons were dragged: they line up in columns again.
-        items += MenuEntry(getString(R.string.desktop_arrange_icons), R.drawable.ic_apps, Shortcuts.cells(this).isNotEmpty()) {
+        // Not in portrait mode: it would rewrite where the icons lie on the landscape desktop.
+        if (!area.portrait) items += MenuEntry(getString(R.string.desktop_arrange_icons), R.drawable.ic_apps, Shortcuts.cells(this).isNotEmpty()) {
             Shortcuts.setCells(this, emptyMap())
         }
         items += null
@@ -799,7 +812,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         val visible = Rect()
         root.getWindowVisibleDisplayFrame(visible)
         val fromBottom = desk[1] + root.height - bar[1] + dpi(6)
-        menu.show(root, bar[0] - desk[0] + dpi(6), fromBottom, bar[1] - maxOf(visible.top, desk[1]) - dpi(12))
+        val room = bar[1] - maxOf(visible.top, desk[1]) - dpi(12)
+        val available = if (area.portrait) StartRules.portraitHeight(room, resources.displayMetrics.heightPixels) else room
+        menu.show(root, bar[0] - desk[0] + dpi(6), fromBottom, available)
         Popups.track(menu.popup)
         menu.popup.contentView.hideSystemBarsOfWindow()
         startMenu = menu.popup

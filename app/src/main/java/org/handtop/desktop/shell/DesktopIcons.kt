@@ -89,6 +89,12 @@ class DesktopIcons(
 
     // A shortcut being dragged: which child, where the finger went down, the cell it would land in.
     private var dragging: View? = null
+
+    /**
+     * Icons and widgets can be dragged to other cells. Off in portrait mode: their places belong
+     * to the landscape desktop (one drag would save every icon's portrait cell).
+     */
+    var dragEnabled = true
     private var dragStartX = 0f
     private var dragStartY = 0f
     private var dropCell: Cell? = null
@@ -284,7 +290,7 @@ class DesktopIcons(
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (dragging == null && !pressOpenedMenu && (abs(e.rawX - rawX) > touchSlop || abs(e.rawY - rawY) > touchSlop)) {
+                if (dragEnabled && dragging == null && !pressOpenedMenu && (abs(e.rawX - rawX) > touchSlop || abs(e.rawY - rawY) > touchSlop)) {
                     startDrag(view, e)
                 }
                 if (dragging === view) {

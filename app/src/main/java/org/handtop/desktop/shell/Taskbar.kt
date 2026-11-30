@@ -54,6 +54,23 @@ class Taskbar(
     val startButton: View
     private val keyboardButton: ImageButton
     private val strip = LinearLayout(context)
+    private val status = StatusArea(context)
+    /** The word "Start" of the classic start button (hidden in portrait mode). */
+    private var startWord: View? = null
+
+    /**
+     * Portrait mode on a phone's screen: window buttons show only their icons (the title stays
+     * their tooltip), the classic start button only its mark, the tray only what matters
+     * ([StatusArea.compact]). The window buttons scroll when there are many, the tray stays.
+     */
+    var compact = false
+        set(value) {
+            if (field == value) return
+            field = value
+            startWord?.visibility = if (value) GONE else VISIBLE
+            status.compact = value
+            onWindowsChanged()
+        }
 
     init {
         orientation = HORIZONTAL
@@ -89,7 +106,7 @@ class Taskbar(
         showTouchpad(false)
 
         // HandTop runs full screen: network, battery and clock live here instead of Android's status bar.
-        addView(StatusArea(context).apply { background = theme.trayBackground(context) },
+        addView(status.apply { background = theme.trayBackground(context) },
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
@@ -112,6 +129,7 @@ class Taskbar(
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dpi(6), 0, 0, 0)
+            startWord = this
         })
     }
 
@@ -154,9 +172,10 @@ class Taskbar(
             gravity = Gravity.CENTER_VERTICAL
             // The background first: a bevel brings its own padding, which would replace ours.
             background = Themes.current.taskButton(context, isFront, w.minimized)
-            setPadding(dpi(10), 0, dpi(12), 0)
+            setPadding(dpi(10), 0, if (compact) dpi(10) else dpi(12), 0)
             if (Themes.current.shadows) foreground = Themes.current.darkFeedback(context)
             tooltipText = w.title
+            contentDescription = w.title
             setOnClickListener {
                 onWindowButton()
                 if (w === area.activeWindow && !w.minimized) area.minimize(w) else area.activate(w)
@@ -181,6 +200,7 @@ class Taskbar(
             ellipsize = TextUtils.TruncateAt.END
             maxWidth = dpi(160)
             setPadding(dpi(8), 0, 0, 0)
+            if (compact) visibility = GONE
         }
         item.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         item.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {

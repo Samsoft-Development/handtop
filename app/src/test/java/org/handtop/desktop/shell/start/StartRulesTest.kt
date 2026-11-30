@@ -66,4 +66,10 @@ class StartRulesTest {
         // Hardly any room: never smaller than the minimum.
         assertEquals(1960 to 120, StartRules.aboveKeyboard(2000, 50, 100, 10, 120))
     }
+
+    @Test
+    fun portraitStartIsAtMostTwoThirdsOfTheScreen() {
+        assertEquals(2000, StartRules.portraitHeight(2900, 3000))
+        assertEquals(1500, StartRules.portraitHeight(1500, 3000))
+    }
 }

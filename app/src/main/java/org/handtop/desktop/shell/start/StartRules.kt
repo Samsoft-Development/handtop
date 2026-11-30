@@ -53,4 +53,7 @@ object StartRules {
      */
     fun aboveKeyboard(windowBottomPx: Int, keyboardTopPx: Int, topPx: Int, gapPx: Int, minHeightPx: Int): Pair<Int, Int> =
         (windowBottomPx - keyboardTopPx + gapPx) to maxOf(keyboardTopPx - gapPx - (topPx + gapPx), minHeightPx)
+
+    /** In portrait mode the menu is at most two thirds of the screen high: its top stays in a thumb's reach. */
+    fun portraitHeight(availablePx: Int, screenHeightPx: Int): Int = minOf(availablePx, screenHeightPx * 2 / 3)
 }
