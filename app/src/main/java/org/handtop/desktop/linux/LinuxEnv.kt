@@ -1,5 +1,6 @@
 package org.handtop.desktop.linux
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.system.OsConstants
 import android.util.Log
 import org.handtop.desktop.R
 import org.handtop.desktop.audio.SoundBridge
+import org.handtop.desktop.music.MusicPrefs
 import org.handtop.desktop.term.ShellSpec
 import org.handtop.desktop.wayland.WaylandServer
 import java.io.File
@@ -63,14 +65,29 @@ object LinuxEnv {
 
     /**
      * Asks for storage access (the user decides): Android's "All files access" screen, or on
-     * Android 8-10 the storage permission dialog. Coming back resumes the desktop, which shows
-     * the new state.
+     * Android 8-10 the storage permission dialog, or once that was refused for good, HandTop's
+     * page in Android's settings. Coming back resumes the desktop, which shows the new state.
      */
     fun requestStorageAccess(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            StorageAccess.activityOf(context)?.requestPermissions(
-                StorageAccess.permissionsFor(Build.VERSION.SDK_INT).toTypedArray(), StorageAccess.REQUEST_CODE,
+            val activity = StorageAccess.activityOf(context) ?: return
+            val permissions = StorageAccess.permissionsFor(Build.VERSION.SDK_INT)
+            val asked = StorageAccess.askedBefore(
+                storageAsked = StorageAccess.asked(context),
+                musicAsked = MusicPrefs.askedAccess(context),
+                readGranted = context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED,
             )
+            val dialogWouldShow = permissions.any { activity.shouldShowRequestPermissionRationale(it) }
+            if (StorageAccess.requestFor(Build.VERSION.SDK_INT, asked, dialogWouldShow) == StorageAccess.Request.APP_SETTINGS) {
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                } catch (_: ActivityNotFoundException) {
+                    // No settings page: nothing more to offer.
+                }
+                return
+            }
+            StorageAccess.markAsked(context)
+            activity.requestPermissions(permissions.toTypedArray(), StorageAccess.REQUEST_CODE)
             return
         }
         val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))

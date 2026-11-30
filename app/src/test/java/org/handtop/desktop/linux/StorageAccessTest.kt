@@ -23,6 +23,34 @@ class StorageAccessTest {
     }
 
     @Test
+    fun android11AndNewerOpenTheAllFilesScreen() {
+        assertEquals(StorageAccess.Request.ALL_FILES_SCREEN, StorageAccess.requestFor(30, askedBefore = true, dialogWouldShow = false))
+        assertEquals(StorageAccess.Request.ALL_FILES_SCREEN, StorageAccess.requestFor(37, askedBefore = false, dialogWouldShow = false))
+    }
+
+    @Test
+    fun belowAndroid11TheDialogAsksUntilRefusedForGood() {
+        assertEquals(StorageAccess.Request.PERMISSION_DIALOG, StorageAccess.requestFor(29, askedBefore = false, dialogWouldShow = false))
+        assertEquals(StorageAccess.Request.PERMISSION_DIALOG, StorageAccess.requestFor(26, askedBefore = true, dialogWouldShow = true))
+    }
+
+    @Test
+    fun refusedForGoodOpensHandTopsPageInAndroidSettings() {
+        // "Don't ask again": Android shows no dialog any more, the button would do nothing.
+        assertEquals(StorageAccess.Request.APP_SETTINGS, StorageAccess.requestFor(29, askedBefore = true, dialogWouldShow = false))
+    }
+
+    @Test
+    fun musicsRefusalCountsOnlyWhileTheStorageGroupIsRefused() {
+        assertEquals(false, StorageAccess.askedBefore(storageAsked = false, musicAsked = false, readGranted = false))
+        assertEquals(true, StorageAccess.askedBefore(storageAsked = true, musicAsked = false, readGranted = true))
+        // Music asked for the same storage group and was refused: Android may never ask again.
+        assertEquals(true, StorageAccess.askedBefore(storageAsked = false, musicAsked = true, readGranted = false))
+        // Music's request was granted: asking for the rest of the group grants it without a dialog.
+        assertEquals(false, StorageAccess.askedBefore(storageAsked = false, musicAsked = true, readGranted = true))
+    }
+
+    @Test
     fun manifestGrantsLegacyStorage() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         fun maxSdkOf(permission: String): Int? =
