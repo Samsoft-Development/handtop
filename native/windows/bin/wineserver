@@ -1,0 +1,7 @@
+#!/bin/sh
+# HandTop's `wineserver` (see wine next to it).
+HT=/opt/handtop-windows
+export WINEPREFIX="${WINEPREFIX:-/root/.wine}"
+export BOX64_NOVULKAN=1
+export BOX64_LOG="${BOX64_LOG:-0}"
+exec "$HT/bin/box64" "$HT/wine/bin/wineserver" "$@"

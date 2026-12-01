@@ -1,0 +1,65 @@
+#!/bin/sh
+# What HandTop (Files, Start, Settings) asks of Windows programs:
+#   handtop-windows run <path>                 start a program, installer or shortcut (.exe .msi .bat .lnk)
+#   handtop-windows open <windows exe> <file>... open Linux files in a Windows program
+#   handtop-windows builtin <uninstaller|winecfg>
+#   handtop-windows stop                       end every Windows program
+#   handtop-windows icon <windows exe> <png> <size>   the program's icon as a PNG
+HT=/opt/handtop-windows
+WINE=$HT/bin/wine
+
+winpath() { "$WINE" winepath "$1" "$2" 2>/dev/null | tr -d '\r' | head -n 1; }
+
+case "${1:-}" in
+run)
+    [ $# -eq 2 ] || { echo "usage: handtop-windows run <path>" >&2; exit 2; }
+    exec "$WINE" start /unix "$2"
+    ;;
+open)
+    [ $# -ge 2 ] || { echo "usage: handtop-windows open <windows exe> <file>..." >&2; exit 2; }
+    exe=$2
+    shift 2
+    count=$#
+    for f do
+        w=$(winpath -w "$f")
+        set -- "$@" "${w:-$f}"
+    done
+    shift "$count"
+    exec "$WINE" "$exe" "$@"
+    ;;
+builtin)
+    case "${2:-}" in
+    uninstaller|winecfg) exec "$WINE" "$2" ;;
+    *) echo "usage: handtop-windows builtin <uninstaller|winecfg>" >&2; exit 2 ;;
+    esac
+    ;;
+stop)
+    exec "$HT/bin/wineserver" -k
+    ;;
+icon)
+    [ $# -eq 4 ] || { echo "usage: handtop-windows icon <windows exe> <png> <size>" >&2; exit 2; }
+    exe=$(winpath -u "$2")
+    [ -f "$exe" ] || exit 1
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    wrestool -x -t 14 -o "$tmp" "$exe" 2>/dev/null
+    ico=$(ls "$tmp"/*.ico 2>/dev/null | head -n 1)
+    [ -n "$ico" ] || exit 1
+    # The smallest image at least <size> wide, else the largest.
+    index=$(icotool -l "$ico" 2>/dev/null | awk -v want="$4" '
+        { i = w = 0
+          for (n = 1; n <= NF; n++) {
+              if ($n ~ /^--index=/) i = substr($n, 9)
+              if ($n ~ /^--width=/) w = substr($n, 9) + 0
+          }
+          if (w >= want && (fit == 0 || w < fitw)) { fit = i; fitw = w }
+          if (w > bigw) { big = i; bigw = w } }
+        END { print (fit ? fit : big) }')
+    [ -n "$index" ] || exit 1
+    icotool -x --index="$index" -o "$3" "$ico" 2>/dev/null && [ -s "$3" ]
+    ;;
+*)
+    sed -n '2,7p' "$0" | sed 's/^# //' >&2
+    exit 2
+    ;;
+esac
