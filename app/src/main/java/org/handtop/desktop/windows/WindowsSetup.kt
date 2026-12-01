@@ -235,7 +235,7 @@ object WindowsSetup {
             Step.PREFIX -> setUpPrefix(app, rootfs, log, report)
             Step.COMMANDS -> linkCommands(rootfs)
             Step.FONTS, Step.DOTNET, Step.VCRUNTIME -> installComponent(app, rootfs, WindowsComponents.of(step)!!, log, report)
-            Step.MENU -> Unit
+            Step.MENU -> WindowsMenu.sync(app)
         }
     }
 

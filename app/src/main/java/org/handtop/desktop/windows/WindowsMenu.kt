@@ -1,0 +1,130 @@
+package org.handtop.desktop.windows
+
+import android.content.Context
+import android.util.Log
+import org.handtop.desktop.linux.DistroCommands
+import org.handtop.desktop.linux.LinuxApps
+import org.handtop.desktop.linux.LinuxEnv
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+
+/**
+ * Windows programs in HandTop's Start menu. Installers put shortcuts (`.lnk`) into the Windows
+ * Start menu folders of the prefix; Wine's own menu builder is not in the package, so HandTop
+ * writes a `.desktop` entry for each shortcut (with the program's icon) into the folder its
+ * Linux menu reads. Those entries carry [CATEGORY]: Start shows them in its «Windows» section.
+ * Entries whose shortcut is gone (an uninstalled program) are removed at the next [sync].
+ */
+object WindowsMenu {
+
+    const val FILE_PREFIX = "handtop-windows-"
+    const val CATEGORY = "X-HandTop-Windows"
+
+    /** A Start menu shortcut: its name, the `.lnk` file (a path inside Linux) and what it starts. */
+    data class Shortcut(val name: String, val lnk: String, val target: String)
+
+    private val MENU_DIRS = listOf(
+        "${WindowsPrefix.DIR}/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs",
+        "${WindowsPrefix.DIR}/drive_c/users/root/AppData/Roaming/Microsoft/Windows/Start Menu/Programs",
+    )
+    private const val APPS = "root/.local/share/applications"
+    private const val ICONS = "root/.cache/handtop-windows/icons"
+    private const val ICON_PX = 64
+    /** Uninstallers and the like do not belong in a program menu. */
+    private val SKIP = Regex("uninstall|удал", RegexOption.IGNORE_CASE)
+
+    /** The programs' shortcuts in the prefix's Start menu folders. */
+    fun shortcuts(rootfs: File): List<Shortcut> {
+        val found = ArrayList<Shortcut>()
+        for (dir in MENU_DIRS) {
+            val root = File(rootfs, dir)
+            if (!root.isDirectory) continue
+            root.walkTopDown().filter { it.isFile && it.name.endsWith(".lnk", ignoreCase = true) }.forEach { file ->
+                val name = file.name.dropLast(4)
+                if (SKIP.containsMatchIn(name)) return@forEach
+                val target = try {
+                    LnkFile.parse(file.readBytes())?.target
+                } catch (_: IOException) {
+                    null
+                } ?: return@forEach
+                if (!target.endsWith(".exe", ignoreCase = true)) return@forEach
+                found += Shortcut(name, "/" + file.relativeTo(rootfs).invariantSeparatorsPath, target)
+            }
+        }
+        return found.distinctBy { fileName(it) }
+    }
+
+    fun fileName(s: Shortcut): String = FILE_PREFIX + slug(s.name) + ".desktop"
+
+    fun desktopEntry(s: Shortcut, icon: String?): String = buildString {
+        append("[Desktop Entry]\n")
+        append("Type=Application\n")
+        append("Name=").append(s.name.replace('\n', ' ')).append('\n')
+        append("Exec=handtop-windows run ").append(quote(s.lnk)).append('\n')
+        append("Categories=").append(CATEGORY).append(";\n")
+        if (icon != null) append("Icon=").append(icon).append('\n')
+    }
+
+    /** Writes [wanted] (file name → text) and removes every other HandTop Windows entry. */
+    fun writeEntries(rootfs: File, wanted: Map<String, String>): Boolean {
+        val dir = File(rootfs, APPS)
+        dir.mkdirs()
+        var changed = false
+        dir.listFiles { f -> f.name.startsWith(FILE_PREFIX) && f.name.endsWith(".desktop") && f.name !in wanted }
+            ?.forEach { if (it.delete()) changed = true }
+        for ((name, text) in wanted) {
+            val file = File(dir, name)
+            if (file.isFile && file.readText() == text) continue
+            file.writeText(text)
+            changed = true
+        }
+        return changed
+    }
+
+    /**
+     * Brings HandTop's Windows entries up to date (shortcuts, their icons, file types) and
+     * rescans the menu. Runs Linux commands: call it off the main thread.
+     */
+    fun sync(context: Context): Boolean {
+        val rootfs = LinuxEnv.rootfs(context)
+        if (WindowsPackage.installedVersion(rootfs) == null) return false
+        val wanted = LinkedHashMap<String, String>()
+        for (s in shortcuts(rootfs)) wanted[fileName(s)] = desktopEntry(s, icon(context, rootfs, s))
+        val changed = writeEntries(rootfs, wanted)
+        LinuxApps.scan(context)
+        return changed
+    }
+
+    /** [sync] on its own thread. */
+    fun syncLater(context: Context) {
+        val app = context.applicationContext
+        Thread({
+            try {
+                sync(app)
+            } catch (e: Exception) {
+                Log.w(TAG, "menu sync failed", e)
+            }
+        }, "windows-menu").start()
+    }
+
+    /** The program's icon as a PNG inside Linux (extracted once), or null if it has none. */
+    private fun icon(context: Context, rootfs: File, s: Shortcut): String? {
+        val path = "/$ICONS/${slug(s.name)}.png"
+        val file = File(rootfs, path.removePrefix("/"))
+        if (file.isFile && file.length() > 0) return path
+        file.parentFile?.mkdirs()
+        val log = File(rootfs, "tmp/handtop-windows-menu.log")
+        val code = DistroCommands.run(context, log, "handtop-windows icon ${quote(s.target)} ${quote(path)} $ICON_PX") { _, _ -> }
+        return path.takeIf { code == 0 && file.isFile && file.length() > 0 }
+    }
+
+    private fun slug(name: String): String =
+        name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            .ifEmpty { "program-" + Integer.toHexString(name.hashCode()) }
+
+    /** Single-quoted for sh (HandTop runs Exec through sh); `%` doubled for the field codes. */
+    private fun quote(text: String) = "'" + text.replace("'", "'\\''").replace("%", "%%") + "'"
+
+    private const val TAG = "WindowsMenu"
+}

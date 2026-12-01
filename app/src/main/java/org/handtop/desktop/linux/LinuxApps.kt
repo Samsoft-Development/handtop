@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.util.LruCache
 import org.handtop.desktop.service.SessionService
+import org.handtop.desktop.windows.WindowsMenu
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -32,6 +33,8 @@ data class LinuxApp(
     val mimeTypes: List<String> = emptyList(),
     /** Categories= (Viewer, Player, TextEditor, WebBrowser…). */
     val categories: List<String> = emptyList(),
+    /** Opens files (Open with) but stays out of menus: HandTop's Windows programs file types. */
+    val hidden: Boolean = false,
 )
 
 /**
@@ -63,10 +66,13 @@ object LinuxApps {
     private var known: List<LinuxApp> = emptyList()
 
     /** The programs found by the last [scan] (none before the first): no files read. */
-    fun lastScan(): List<LinuxApp> = known
+    fun lastScan(): List<LinuxApp> = known.filter { !it.hidden }
 
     /** The menu entries, sorted by name. Reads files: call it off the main thread. */
-    fun scan(context: Context): List<LinuxApp> {
+    fun scan(context: Context): List<LinuxApp> = scanAll(context).filter { !it.hidden }
+
+    /** Menu entries and hidden ones (file types only), sorted by name. */
+    private fun scanAll(context: Context): List<LinuxApp> {
         val rootfs = LinuxEnv.rootfs(context)
         LinuxIcons.refresh(rootfs) // programs may have brought icons since the last scan
         val byId = LinkedHashMap<String, LinuxApp>()
@@ -110,7 +116,7 @@ object LinuxApps {
      * web browser), then programs that take any file of the family.
      */
     fun appsFor(context: Context, mime: String): List<LinuxApp> {
-        val apps = known.ifEmpty { scan(context) }
+        val apps = known.ifEmpty { scanAll(context) }
         val major = mime.substringBefore('/') + "/*"
         val defaults = defaultsFor(LinuxEnv.rootfs(context), mime)
         val exact = apps.filter { mime in it.mimeTypes }
@@ -180,8 +186,11 @@ object LinuxApps {
     /** Single-quoted for sh: a quote inside becomes '\'' (close, escaped quote, reopen). */
     private fun quote(text: String) = "'" + text.replace("'", "'\\''") + "'"
 
-    /** Starts a graphical program in the background (no terminal window), optionally with files. */
-    fun launch(context: Context, app: LinuxApp, paths: List<String> = emptyList()) {
+    /**
+     * Starts a graphical program in the background (no terminal window), optionally with files.
+     * [onExit] runs on a background thread once the program has ended.
+     */
+    fun launch(context: Context, app: LinuxApp, paths: List<String> = emptyList(), onExit: (() -> Unit)? = null) {
         LinuxEnv.startServices(context)
         val program = app.exec.substringBefore(' ').substringAfterLast('/')
         val x11 = program in PREFER_X11 && X11Display.isInstalled(context)
@@ -219,6 +228,7 @@ object LinuxApps {
                 running -= process
                 SessionService.update(appContext)
             }
+            onExit?.invoke()
         }, "linux-app-${app.id}").start()
     }
 
@@ -243,7 +253,11 @@ object LinuxApps {
             if (eq > 0) keys[line.substring(0, eq).trim()] = line.substring(eq + 1).trim()
         }
         if (keys["Type"] != "Application") return null
-        if (keys["NoDisplay"] == "true" || keys["Hidden"] == "true") return null
+        if (keys["Hidden"] == "true") return null
+        // NoDisplay: out of menus. HandTop keeps only its own such entries (Windows programs'
+        // file types) for Open with; the distribution's are helpers people never pick.
+        val hidden = keys["NoDisplay"] == "true"
+        if (hidden && !file.name.startsWith(WindowsMenu.FILE_PREFIX)) return null
         if (keys.containsKey("OnlyShowIn")) return null // made for one desktop environment's session
         if (file.name == "${LinuxOpen.DESKTOP_ID}.desktop") return null // HandTop opens in Android apps itself
         val exec = keys["Exec"]?.let(::stripFieldCodes)?.takeIf { it.isNotBlank() } ?: return null
@@ -267,6 +281,7 @@ object LinuxApps {
             execTemplate = keys["Exec"] ?: exec,
             mimeTypes = list(keys["MimeType"]),
             categories = list(keys["Categories"]),
+            hidden = hidden,
         )
     }
 

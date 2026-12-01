@@ -23,6 +23,7 @@ object WindowsRun {
     /** Wine's own windows: the programs list with their uninstallers, or Wine's settings. */
     fun builtin(context: Context, name: String) {
         require(name == "uninstaller" || name == "winecfg")
-        LinuxApps.launch(context, app("handtop-windows-$name", "Windows", "handtop-windows builtin $name"))
+        // Programs removed there leave the Start menu right after.
+        LinuxApps.launch(context, app("handtop-windows-$name", "Windows", "handtop-windows builtin $name")) { WindowsMenu.sync(context.applicationContext) }
     }
 }

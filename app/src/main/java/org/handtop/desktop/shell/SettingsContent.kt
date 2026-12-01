@@ -55,6 +55,7 @@ import kotlin.math.roundToInt
 import org.handtop.desktop.wm.WindowContent
 import org.handtop.desktop.windows.DEFAULT_OPTIONS
 import org.handtop.desktop.windows.WindowsComponents
+import org.handtop.desktop.windows.WindowsMenu
 import org.handtop.desktop.windows.WindowsPackage
 import org.handtop.desktop.windows.WindowsPageState
 import org.handtop.desktop.windows.WindowsRun
@@ -425,6 +426,8 @@ class SettingsContent(
         pageScroll.addView(pages.getValue(category))
         pageScroll.scrollTo(0, 0)
         pageTitle.setText(category.title)
+        // Programs installed or removed meanwhile show in Start without a reinstall.
+        if (category == SettingsCategory.WINDOWS && WindowsPackage.isInstalled(context) && !WindowsSetup.isRunning) WindowsMenu.syncLater(context)
         categoryRows.forEach { (c, row) -> styleRow(row, c == category) }
         pageOpen = true
         arrange()
