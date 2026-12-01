@@ -35,8 +35,8 @@ class WindowsPackageTest {
         try {
             assertNull(WindowsPackage.installedVersion(rootfs))
             File(rootfs, "opt/handtop-windows").mkdirs()
-            File(rootfs, "opt/handtop-windows/VERSION").writeText("11.0-0.4.4-2\n")
-            assertEquals("11.0-0.4.4-2", WindowsPackage.installedVersion(rootfs))
+            File(rootfs, "opt/handtop-windows/VERSION").writeText("11.0-0.4.4-1\n")
+            assertEquals("11.0-0.4.4-1", WindowsPackage.installedVersion(rootfs))
         } finally {
             rootfs.deleteRecursively()
         }
