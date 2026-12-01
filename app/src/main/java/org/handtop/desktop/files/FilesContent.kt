@@ -59,6 +59,8 @@ import java.util.Date
 import java.util.concurrent.Executors
 import org.handtop.desktop.R
 import org.handtop.desktop.linux.LinuxApp
+import org.handtop.desktop.windows.WindowsFiles
+import org.handtop.desktop.windows.WindowsMenu
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
 import org.handtop.desktop.linux.LinuxPaths
@@ -115,6 +117,10 @@ class FilesContent(
         fun addToDesktop(dir: File)
         /** Plays [files] (audio, in list order) in HandTop's music player. */
         fun playAudio(files: List<File>)
+        /** Runs a Windows program, installer or shortcut ([linuxPath] inside Linux). */
+        fun runWindows(linuxPath: String)
+        /** Unpacks a disc image next to it and offers to run its installer. */
+        fun unpackDisc(file: File)
     }
 
     private class Entry(val file: File, val isDir: Boolean, val size: Long, val modified: Long, val mime: String) {
@@ -958,7 +964,7 @@ class FilesContent(
             if (single.isDir) {
                 if (linuxPath != null) {
                     for (app in linuxApps(single.mime).take(MAX_APPS)) {
-                        items += MenuEntry(context.getString(R.string.files_open_in, app.name), R.drawable.ic_linux) {
+                        items += MenuEntry(context.getString(R.string.files_open_in, app.name), appIcon(app)) {
                             actions.openWithLinux(app, listOf(linuxPath))
                         }
                     }
@@ -967,8 +973,17 @@ class FilesContent(
                 items += MenuEntry(context.getString(R.string.shortcut_add), R.drawable.ic_home) { actions.addToDesktop(single.file) }
             } else {
                 items += MenuEntry(context.getString(R.string.files_open_android), R.drawable.ic_phone) { openWithAndroid(single) }
+                when (WindowsFiles.kind(single.name)) {
+                    WindowsFiles.Kind.PROGRAM -> if (linuxPath != null) {
+                        items += MenuEntry(context.getString(R.string.files_run_windows), R.drawable.ic_windows_programs) { actions.runWindows(linuxPath) }
+                    }
+                    WindowsFiles.Kind.DISC_IMAGE -> items += MenuEntry(context.getString(R.string.files_unpack_disc), R.drawable.ic_windows_programs) {
+                        actions.unpackDisc(FilePlaces.resolve(context, single.file))
+                    }
+                    null -> Unit
+                }
                 if (linuxPath != null) for (app in linuxApps(single.mime).take(MAX_APPS)) {
-                    items += MenuEntry(context.getString(R.string.files_open_in, app.name), R.drawable.ic_linux) {
+                    items += MenuEntry(context.getString(R.string.files_open_in, app.name), appIcon(app)) {
                         actions.openWithLinux(app, listOf(linuxPath))
                     }
                 }
@@ -984,7 +999,7 @@ class FilesContent(
             val paths = chosen.mapNotNull { FilePlaces.linuxPath(context, it.file) }
             val mimes = chosen.map { it.mime }.distinct()
             if (paths.size == chosen.size && mimes.size == 1) for (app in linuxApps(mimes.single()).take(MAX_APPS)) {
-                items += MenuEntry(context.getString(R.string.files_open_in, app.name), R.drawable.ic_linux) { actions.openWithLinux(app, paths) }
+                items += MenuEntry(context.getString(R.string.files_open_in, app.name), appIcon(app)) { actions.openWithLinux(app, paths) }
             }
             if (items.isNotEmpty()) items += null
         }
@@ -1008,7 +1023,7 @@ class FilesContent(
             items += null
             items += MenuEntry(context.getString(R.string.files_terminal_here), R.drawable.ic_terminal) { actions.openTerminalAt(path) }
             for (app in linuxApps("inode/directory").take(MAX_APPS)) {
-                items += MenuEntry(context.getString(R.string.files_open_in, app.name), R.drawable.ic_linux) { actions.openWithLinux(app, listOf(path)) }
+                items += MenuEntry(context.getString(R.string.files_open_in, app.name), appIcon(app)) { actions.openWithLinux(app, listOf(path)) }
             }
         }
         if (sidebarScroll.visibility != VISIBLE) {
@@ -1019,6 +1034,9 @@ class FilesContent(
         showPopupMenu(this, x, y, items)
     }
 
+    private fun appIcon(app: LinuxApp) =
+        if (WindowsMenu.CATEGORY in app.categories) R.drawable.ic_windows_programs else R.drawable.ic_linux
+
     private fun linuxApps(mime: String): List<LinuxApp> =
         if (LinuxEnv.isInstalled(context)) LinuxApps.appsFor(context, mime).filter { !it.terminal || mime != "inode/directory" } else emptyList()
 
@@ -1028,6 +1046,18 @@ class FilesContent(
         if (entry.isDir) {
             navigate(entry.file)
             return
+        }
+        // Windows programs and disc images, wherever they are.
+        when (WindowsFiles.kind(entry.name)) {
+            WindowsFiles.Kind.PROGRAM -> FilePlaces.linuxPath(context, entry.file)?.let {
+                actions.runWindows(it)
+                return
+            }
+            WindowsFiles.Kind.DISC_IMAGE -> {
+                actions.unpackDisc(FilePlaces.resolve(context, entry.file))
+                return
+            }
+            null -> Unit
         }
         // Music plays in HandTop's player, wherever the file is (other apps: the menu).
         if (MusicRules.isPlayable(entry.mime)) {

@@ -116,6 +116,15 @@
     <string name="windows_setup_failed">Поддержка Windows-программ не установилась: %1$s. Вывод команд — в %2$s (в Linux).</string>
     <string name="linux_setup_windows">Также Windows-программы (≈ %1$s)</string>
     <string name="linux_setup_windows_lost">Windows-программы и их настройки удалятся вместе с этим Linux.</string>
+    <string name="files_run_windows">Запустить</string>
+    <string name="files_unpack_disc">Распаковать образ диска</string>
+    <string name="windows_offer_text">Чтобы запустить программу для Windows, установите поддержку Windows-программ (скачать ≈ %1$s).</string>
+    <string name="windows_unpack_ask">Распаковать образ диска в папку «%1$s» рядом с ним?</string>
+    <string name="windows_unpack_button">Распаковать</string>
+    <string name="windows_unpacking">Распаковка %1$s…</string>
+    <string name="windows_unpack_failed">Не удалось распаковать образ диска (код %1$d).</string>
+    <string name="windows_setup_ask">Образ распакован. Запустить установку (%1$s)?</string>
+    <string name="windows_show_folder">Показать папку</string>
     <string name="linux_phase_resolving">Поиск образа…</string>
     <string name="linux_phase_downloading">Загрузка: %1$s из %2$s</string>
     <string name="linux_phase_extracting">Распаковка: %1$d%%</string>

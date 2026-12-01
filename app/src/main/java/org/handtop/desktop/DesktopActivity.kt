@@ -58,6 +58,13 @@ import org.handtop.desktop.shell.DesktopIcons
 import org.handtop.desktop.shell.Launchpad
 import org.handtop.desktop.shell.LinuxKeysBar
 import org.handtop.desktop.shell.SettingsCategory
+import android.text.format.Formatter
+import org.handtop.desktop.linux.DistroCommands
+import org.handtop.desktop.windows.WindowsSetup
+import org.handtop.desktop.windows.WindowsRun
+import org.handtop.desktop.windows.WindowsPackage
+import org.handtop.desktop.windows.WindowsFiles
+import org.handtop.desktop.windows.DEFAULT_OPTIONS
 import org.handtop.desktop.shell.SettingsContent
 import org.handtop.desktop.shell.Shortcut
 import org.handtop.desktop.shell.Shortcuts
@@ -83,6 +90,7 @@ import org.handtop.desktop.ui.ThemeId
 import org.handtop.desktop.ui.Themes
 import org.handtop.desktop.ui.UiScale
 import org.handtop.desktop.ui.applyTheme
+import org.handtop.desktop.ui.dialogBuilder
 import org.handtop.desktop.ui.dp
 import org.handtop.desktop.ui.dpi
 import org.handtop.desktop.ui.hideSystemBars
@@ -91,6 +99,7 @@ import org.handtop.desktop.ui.menuDivider
 import org.handtop.desktop.ui.roundedRect
 import org.handtop.desktop.ui.selectableBackground
 import org.handtop.desktop.ui.setThemedIcon
+import org.handtop.desktop.ui.showDialog
 import org.handtop.desktop.ui.styleMenuText
 import org.handtop.desktop.wayland.PopupLayer
 import org.handtop.desktop.wayland.ScreenKeeper
@@ -723,6 +732,71 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
     }
 
+    // ---- Windows programs ----
+
+    /** Runs a Windows program, or offers to install Windows programs support first. */
+    private fun runWindows(linuxPath: String) {
+        if (!WindowsPackage.isInstalled(this)) return offerWindows()
+        WindowsRun.run(this, linuxPath)
+    }
+
+    /** Windows programs support is missing: what it takes, and an install button. */
+    private fun offerWindows() {
+        val distro = LinuxEnv.installedDistro(this)
+        // No Linux or Alpine: the settings page says why and what to do.
+        if (!WindowsPackage.supports(distro) || WindowsSetup.isRunning) return openSettings(category = SettingsCategory.WINDOWS)
+        showDialog(
+            dialogBuilder()
+                .setTitle(R.string.settings_windows_title)
+                .setMessage(getString(R.string.windows_offer_text, Formatter.formatShortFileSize(this, WindowsPackage.DOWNLOAD_BYTES)))
+                .setPositiveButton(R.string.settings_windows_install) { _, _ ->
+                    WindowsSetup.install(this, DEFAULT_OPTIONS)
+                    openSettings(category = SettingsCategory.WINDOWS)
+                }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
+    }
+
+    /** Unpacks a disc image into a folder next to it (bsdtar, in Linux), then offers its installer. */
+    private fun unpackDisc(iso: File) {
+        if (!WindowsPackage.isInstalled(this)) return offerWindows()
+        val target = WindowsFiles.extractTarget(iso) { it.exists() }
+        val isoPath = FilePlaces.linuxPath(this, iso) ?: return
+        val targetPath = FilePlaces.linuxPath(this, target) ?: return
+        showDialog(
+            dialogBuilder()
+                .setTitle(R.string.files_unpack_disc)
+                .setMessage(getString(R.string.windows_unpack_ask, target.name))
+                .setPositiveButton(R.string.windows_unpack_button) { _, _ ->
+                    toast(getString(R.string.windows_unpacking, iso.name))
+                    val app = applicationContext
+                    Thread({
+                        val log = File(LinuxEnv.rootfs(app), "tmp/handtop-windows-run.log")
+                        val code = DistroCommands.run(app, log, "mkdir -p ${quote(targetPath)} && bsdtar -xf ${quote(isoPath)} -C ${quote(targetPath)}") { _, _ -> }
+                        runOnUiThread { discUnpacked(target, code) }
+                    }, "windows-unpack").start()
+                }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
+    }
+
+    private fun discUnpacked(target: File, code: Int) {
+        if (code != 0) return toast(getString(R.string.windows_unpack_failed, code))
+        val setup = WindowsFiles.setupIn(target)
+        val setupPath = setup?.let { FilePlaces.linuxPath(this, it) } ?: return openFiles(target)
+        showDialog(
+            dialogBuilder()
+                .setTitle(R.string.files_unpack_disc)
+                .setMessage(getString(R.string.windows_setup_ask, setup.name))
+                .setPositiveButton(R.string.files_run_windows) { _, _ -> WindowsRun.run(this, setupPath) }
+                .setNeutralButton(R.string.windows_show_folder) { _, _ -> openFiles(target) }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
+    }
+
+    /** Single-quoted for sh. */
+    private fun quote(text: String) = "'" + text.replace("'", "'\\''") + "'"
+
     /** A new file manager window (several can be open, e.g. to copy between them). */
     private fun openFiles(start: File? = null) {
         val content = FilesContent(this, object : FilesContent.Actions {
@@ -735,6 +809,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                 MusicPlayback.playFiles(this@DesktopActivity, files)
                 openMusic()
             }
+            override fun runWindows(linuxPath: String) = this@DesktopActivity.runWindows(linuxPath)
+            override fun unpackDisc(file: File) = this@DesktopActivity.unpackDisc(file)
         }, start)
         area.addWindow(DesktopWindow(this, area, content, getString(R.string.app_files), R.drawable.ic_files))
     }
@@ -800,6 +876,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     private fun exitAll() {
         // "Exit" ends the music too (closing HandTop's window alone does not).
         MusicPlayback.stop(this)
+        WindowsRun.stop(this)
         area.windows.toList().forEach { area.closeWindow(it) }
         TermSessions.hosts.toList().forEach { it.session.finishIfRunning(); TermSessions.remove(this, it) }
         finishAndRemoveTask()
