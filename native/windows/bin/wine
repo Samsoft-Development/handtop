@@ -2,6 +2,9 @@
 # HandTop's `wine`: Wine 11.0 for x86_64 (WoW64: 32-bit Windows programs too) through box64.
 HT=/opt/handtop-windows
 export WINEPREFIX="${WINEPREFIX:-/root/.wine}"
+# Wayland only: Wine's X11 driver breaks HandTop's Xwayland (seen 2026-12-02), and only
+# the Wayland driver gets Android keyboard text. Without DISPLAY Wine uses Wayland.
+unset DISPLAY
 # Vulkan through box64 still faults inside Wine's display setup (and hangs every window).
 export BOX64_NOVULKAN=1
 export BOX64_LOG="${BOX64_LOG:-0}"

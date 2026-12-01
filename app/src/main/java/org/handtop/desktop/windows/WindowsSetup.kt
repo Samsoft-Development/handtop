@@ -289,7 +289,8 @@ object WindowsSetup {
         val phone = LinuxEnv.hasStorageAccess(app)
         WindowsPrefix.applyDrives(rootfs, phone)
         if (phone) WindowsPrefix.applyLinks(rootfs, WindowsPrefix.folderLinks(phoneFolders()))
-        DistroCommands.run(app, log, "$BIN/wineserver -k") { _, line -> guess(line) }
+        // Wait for Wine to finish (it writes the registry to disk when it ends); a kill would lose it.
+        DistroCommands.run(app, log, "timeout 120 $BIN/wineserver -w") { _, line -> guess(line) }
         File(rootfs, REG).delete()
     }
 

@@ -2,6 +2,9 @@
 # HandTop's `wineserver` (see wine next to it).
 HT=/opt/handtop-windows
 export WINEPREFIX="${WINEPREFIX:-/root/.wine}"
+# Wayland only: Wine's X11 driver breaks HandTop's Xwayland (seen 2026-12-02), and only
+# the Wayland driver gets Android keyboard text. Without DISPLAY Wine uses Wayland.
+unset DISPLAY
 export BOX64_NOVULKAN=1
 export BOX64_LOG="${BOX64_LOG:-0}"
 exec "$HT/bin/box64" "$HT/wine/bin/wineserver" "$@"
