@@ -92,8 +92,16 @@ object WindowsAssociations {
         return exe.takeIf { it.lowercase(Locale.ROOT).endsWith(".exe") }
     }
 
+    /** Folders under Program Files where Wine puts its own programs (WordPad, IE, Media Player). */
+    private val WINE_FOLDERS = listOf("windows nt\\", "internet explorer\\", "windows media player\\")
+
     private fun installed(exe: String): Boolean {
         val lower = exe.lowercase(Locale.ROOT)
-        return lower.startsWith("c:\\program files\\") || lower.startsWith("c:\\program files (x86)\\")
+        val rest = when {
+            lower.startsWith("c:\\program files\\") -> lower.removePrefix("c:\\program files\\")
+            lower.startsWith("c:\\program files (x86)\\") -> lower.removePrefix("c:\\program files (x86)\\")
+            else -> return false
+        }
+        return WINE_FOLDERS.none { rest.startsWith(it) }
     }
 }

@@ -1,6 +1,8 @@
 package org.handtop.desktop.windows
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import org.handtop.desktop.files.FileKinds
 import org.handtop.desktop.linux.DistroCommands
@@ -137,15 +139,31 @@ object WindowsMenu {
         }, "windows-menu").start()
     }
 
-    /** The program's icon as a PNG inside Linux (extracted once), or null if it has none. */
+    /**
+     * The program's icon as a PNG inside Linux (made once), or null if it has none: the
+     * package copies the program's .ico out of the .exe, Android decodes it (its largest image).
+     */
     private fun icon(context: Context, rootfs: File, s: Shortcut): String? {
-        val path = "/$ICONS/${slug(s.name)}.png"
-        val file = File(rootfs, path.removePrefix("/"))
-        if (file.isFile && file.length() > 0) return path
-        file.parentFile?.mkdirs()
+        val name = slug(s.name)
+        val path = "/$ICONS/$name.png"
+        val png = File(rootfs, path.removePrefix("/"))
+        if (png.isFile && png.length() > 0) return path
+        png.parentFile?.mkdirs()
+        val ico = File(png.parentFile, "$name.ico")
         val log = File(rootfs, "tmp/handtop-windows-menu.log")
-        val code = DistroCommands.run(context, log, "handtop-windows icon ${quote(s.target)} ${quote(path)} $ICON_PX") { _, _ -> }
-        return path.takeIf { code == 0 && file.isFile && file.length() > 0 }
+        try {
+            val code = DistroCommands.run(context, log, "handtop-windows icon ${shellQuote(s.target)} ${shellQuote("/$ICONS/$name.ico")}") { _, _ -> }
+            if (code != 0 || !ico.isFile) return null
+            val bitmap = BitmapFactory.decodeFile(ico.path) ?: return null
+            val scaled = Bitmap.createScaledBitmap(bitmap, ICON_PX, ICON_PX, true)
+            png.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return path
+        } catch (e: IOException) {
+            Log.w(TAG, "no icon for ${s.name}", e)
+            return null
+        } finally {
+            ico.delete()
+        }
     }
 
     private fun slug(name: String): String =
@@ -153,7 +171,10 @@ object WindowsMenu {
             .ifEmpty { "program-" + Integer.toHexString(name.hashCode()) }
 
     /** Single-quoted for sh (HandTop runs Exec through sh); `%` doubled for the field codes. */
-    private fun quote(text: String) = "'" + text.replace("'", "'\\''").replace("%", "%%") + "'"
+    private fun quote(text: String) = "'" + shellQuote(text).drop(1).dropLast(1).replace("%", "%%") + "'"
+
+    /** Single-quoted for sh: a quote inside becomes '\'' (close, escaped quote, reopen). */
+    private fun shellQuote(text: String) = "'" + text.replace("'", "'\\''") + "'"
 
     private const val TAG = "WindowsMenu"
 }

@@ -281,18 +281,21 @@ object WindowsSetup {
         fun guess(line: String) = report(((SystemClock.uptimeMillis() - started).toFloat() / PREFIX_MS).coerceAtMost(0.95f), line)
         val boot = if (File(rootfs, "${WindowsPrefix.DIR}/system.reg").isFile) "-u" else "-i"
         File(rootfs, REG).writeText(WindowsPrefix.registry())
-        val commands = listOf("$BIN/wine wineboot $boot", "$BIN/wine regedit /S /$REG")
-        for (command in commands) {
-            val code = DistroCommands.run(app, log, command) { _, line -> guess(line) }
-            if (code != 0) throw IOException(app.getString(R.string.windows_error_code, code))
-        }
+        val code = DistroCommands.run(app, log, wineCommand("$BIN/wine wineboot $boot && $BIN/wine regedit /S /$REG")) { _, line -> guess(line) }
+        if (code != 0) throw IOException(app.getString(R.string.windows_error_code, code))
         val phone = LinuxEnv.hasStorageAccess(app)
         WindowsPrefix.applyDrives(rootfs, phone)
         if (phone) WindowsPrefix.applyLinks(rootfs, WindowsPrefix.folderLinks(phoneFolders()))
-        // Wait for Wine to finish (it writes the registry to disk when it ends); a kill would lose it.
-        DistroCommands.run(app, log, "timeout 120 $BIN/wineserver -w") { _, line -> guess(line) }
         File(rootfs, REG).delete()
     }
+
+    /**
+     * [command] (Wine commands), then waiting until Wine has ended, in the same shell. Each
+     * command runs in its own proot, which kills whatever is left when it ends: wineserver
+     * killed that way loses the registry it has not written yet (imports, installers' keys).
+     */
+    fun wineCommand(command: String): String =
+        "( $command ); r=\$?; timeout 300 $BIN/wineserver -w; exit \$r"
 
     /**
      * Downloads [component]'s files into the distribution's /tmp (Linux commands read them
@@ -312,7 +315,7 @@ object WindowsSetup {
                 before += download.bytes
             }
             LinuxEnv.startServices(app)
-            val code = DistroCommands.run(app, log, WindowsComponents.installCommand(component, COMPONENTS)) { _, line -> report(0.9f, line) }
+            val code = DistroCommands.run(app, log, wineCommand(WindowsComponents.installCommand(component, COMPONENTS))) { _, line -> report(0.9f, line) }
             if (code != 0) throw IOException(app.getString(R.string.windows_error_code, code))
         } finally {
             FileTrees.delete(dir)

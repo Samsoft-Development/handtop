@@ -67,6 +67,31 @@ class WindowsAssociationsTest {
     }
 
     @Test
+    fun wineProgramsInProgramFilesAreIgnored() {
+        // Wine installs its own WordPad, Internet Explorer and Media Player under Program Files.
+        val wine = """
+            [Software\\Classes\\.rtf] 1
+            @="rtffile"
+
+            [Software\\Classes\\rtffile\\shell\\open\\command] 1
+            @="\"C:\\Program Files\\Windows NT\\Accessories\\wordpad.exe\" \"%1\""
+
+            [Software\\Classes\\.html] 1
+            @="htmlfile"
+
+            [Software\\Classes\\htmlfile\\shell\\open\\command] 1
+            @="\"C:\\Program Files (x86)\\Internet Explorer\\iexplore.exe\" \"%1\""
+
+            [Software\\Classes\\.wma] 1
+            @="WMP.wma"
+
+            [Software\\Classes\\WMP.wma\\shell\\open\\command] 1
+            @="\"C:\\Program Files\\Windows Media Player\\wmplayer.exe\" /play \"%1\""
+        """.trimIndent()
+        assertEquals(emptyList<Association>(), WindowsAssociations.parse(wine, ""))
+    }
+
+    @Test
     fun entryIsHiddenAndOpensFiles() {
         val entry = WindowsAssociations.desktopEntry("C:\\Program Files\\Notepad++\\notepad++.exe", "Notepad++", listOf("text/plain", "text/x-c"))
         assertTrue(entry, entry.startsWith("[Desktop Entry]\n"))

@@ -4,16 +4,22 @@
 #   handtop-windows open <windows exe> <file>... open Linux files in a Windows program
 #   handtop-windows builtin <uninstaller|winecfg>
 #   handtop-windows stop                       end every Windows program
-#   handtop-windows icon <windows exe> <png> <size>   the program's icon as a PNG
+#   handtop-windows icon <windows exe> <ico>   the program's icon (an .ico file)
 HT=/opt/handtop-windows
 WINE=$HT/bin/wine
 
 winpath() { "$WINE" winepath "$1" "$2" 2>/dev/null | tr -d '\r' | head -n 1; }
 
+# HandTop runs each command in its own proot, which kills whatever is left when the command
+# ends. So run, open and builtin return only once Wine has ended: the programs keep running,
+# and wineserver writes the registry before it stops.
+wait_wine() { r=$?; "$HT/bin/wineserver" -w; exit $r; }
+
 case "${1:-}" in
 run)
     [ $# -eq 2 ] || { echo "usage: handtop-windows run <path>" >&2; exit 2; }
-    exec "$WINE" start /unix "$2"
+    "$WINE" start /unix "$2"
+    wait_wine
     ;;
 open)
     [ $# -ge 2 ] || { echo "usage: handtop-windows open <windows exe> <file>..." >&2; exit 2; }
@@ -25,11 +31,12 @@ open)
         set -- "$@" "${w:-$f}"
     done
     shift "$count"
-    exec "$WINE" "$exe" "$@"
+    "$WINE" "$exe" "$@"
+    wait_wine
     ;;
 builtin)
     case "${2:-}" in
-    uninstaller|winecfg) exec "$WINE" "$2" ;;
+    uninstaller|winecfg) "$WINE" "$2"; wait_wine ;;
     *) echo "usage: handtop-windows builtin <uninstaller|winecfg>" >&2; exit 2 ;;
     esac
     ;;
@@ -37,26 +44,16 @@ stop)
     exec "$HT/bin/wineserver" -k
     ;;
 icon)
-    [ $# -eq 4 ] || { echo "usage: handtop-windows icon <windows exe> <png> <size>" >&2; exit 2; }
+    # The program's first icon group as an .ico file; HandTop decodes it (icotool refuses some
+    # real-world icons, Android's decoder does not).
+    [ $# -eq 3 ] || { echo "usage: handtop-windows icon <windows exe> <ico>" >&2; exit 2; }
     exe=$(winpath -u "$2")
     [ -f "$exe" ] || exit 1
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT
     wrestool -x -t 14 -o "$tmp" "$exe" 2>/dev/null
     ico=$(ls "$tmp"/*.ico 2>/dev/null | head -n 1)
-    [ -n "$ico" ] || exit 1
-    # The smallest image at least <size> wide, else the largest.
-    index=$(icotool -l "$ico" 2>/dev/null | awk -v want="$4" '
-        { i = w = 0
-          for (n = 1; n <= NF; n++) {
-              if ($n ~ /^--index=/) i = substr($n, 9)
-              if ($n ~ /^--width=/) w = substr($n, 9) + 0
-          }
-          if (w >= want && (fit == 0 || w < fitw)) { fit = i; fitw = w }
-          if (w > bigw) { big = i; bigw = w } }
-        END { print (fit ? fit : big) }')
-    [ -n "$index" ] || exit 1
-    icotool -x --index="$index" -o "$3" "$ico" 2>/dev/null && [ -s "$3" ]
+    [ -n "$ico" ] && cp "$ico" "$3" && [ -s "$3" ]
     ;;
 *)
     sed -n '2,7p' "$0" | sed 's/^# //' >&2

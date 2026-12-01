@@ -24,7 +24,7 @@ WINE_URL=https://github.com/Kron4ek/Wine-Builds/releases/download/$WINE_VERSION/
 WINE_SHA256=39574efa1132c3ca0d5c77dd2eddbe4a49cca0d6cc2c290ff4924493a1c40314
 WINE_SOURCE=https://dl.winehq.org/wine/source/11.x/wine-$WINE_VERSION.tar.xz
 # Bump when the package changes without a new box64 or Wine (scripts, fixes).
-PACKAGE_REVISION=2
+PACKAGE_REVISION=3
 VERSION=$WINE_VERSION-$BOX64_VERSION-$PACKAGE_REVISION
 GLIBC_MAX=2.41
 

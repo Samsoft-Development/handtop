@@ -58,6 +58,14 @@ class WindowsSetupTest {
     }
 
     @Test
+    fun wineCommandsWaitForWine() {
+        // proot kills what is left when the command ends: the registry must be saved first.
+        val command = WindowsSetup.wineCommand("/opt/handtop-windows/bin/wine regedit /S /tmp/x.reg")
+        assertTrue(command, command.startsWith("( /opt/handtop-windows/bin/wine regedit /S /tmp/x.reg ); r=$?; "))
+        assertTrue(command, command.endsWith("timeout 300 /opt/handtop-windows/bin/wineserver -w; exit ${'$'}r"))
+    }
+
+    @Test
     fun refusesWhenSpaceIsShort() {
         assertFalse(WindowsSetup.hasRoom(freeBytes = 1_000_000_000, neededBytes = 1_400_000_000))
         assertTrue(WindowsSetup.hasRoom(freeBytes = 2_000_000_000, neededBytes = 1_400_000_000))
