@@ -8,6 +8,7 @@ import org.handtop.desktop.R
 import org.handtop.desktop.audio.SoundBridge
 import org.handtop.desktop.service.SessionService
 import org.handtop.desktop.term.TermSessions
+import org.handtop.desktop.windows.WindowsSetup
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
@@ -126,6 +127,7 @@ object LinuxSetup {
         if (steps.isEmpty()) {
             busy.set(false)
             publish(State(), app)
+            main.post { WindowsSetup.onLinuxSetupFinished(app, ok = true) }
             return
         }
         val rootfs = LinuxEnv.rootfs(app)
@@ -206,6 +208,8 @@ object LinuxSetup {
             GpuDrivers.register(app)
             // Programs already open can use what is new (sound, X11) without restarting HandTop.
             if (TermSessions.linuxSessionCount() > 0 || LinuxApps.running.isNotEmpty()) LinuxEnv.startServices(app)
+            // Windows programs chosen in the Linux install window come right after.
+            WindowsSetup.onLinuxSetupFinished(app, final.finished)
         }
     }
 

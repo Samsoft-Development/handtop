@@ -57,6 +57,7 @@ import org.handtop.desktop.shell.BackAction
 import org.handtop.desktop.shell.DesktopIcons
 import org.handtop.desktop.shell.Launchpad
 import org.handtop.desktop.shell.LinuxKeysBar
+import org.handtop.desktop.shell.SettingsCategory
 import org.handtop.desktop.shell.SettingsContent
 import org.handtop.desktop.shell.Shortcut
 import org.handtop.desktop.shell.Shortcuts
@@ -768,9 +769,14 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         requestPermissions(arrayOf(permission), REQUEST_MUSIC)
     }
 
-    private fun openSettings(onPage: Boolean = false) {
-        area.windows.firstOrNull { it.content is SettingsContent }?.let { area.activate(it); return }
-        area.addWindow(DesktopWindow(this, area, SettingsContent(
+    /** Opens (or brings up) Settings, on [category]'s page when given. */
+    private fun openSettings(onPage: Boolean = false, category: SettingsCategory? = null) {
+        area.windows.firstOrNull { it.content is SettingsContent }?.let { window ->
+            area.activate(window)
+            category?.let { (window.content as SettingsContent).show(it) }
+            return
+        }
+        val settings = SettingsContent(
             this,
             openLinuxSetup = { openLinuxSetup() },
             setScale = { setInterfaceScale(it) },
@@ -781,7 +787,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             phoneScreen = phoneScreen,
             chooseOrientation = { chooseOrientation(it) },
             startOnPage = onPage,
-        ), getString(R.string.app_settings), R.drawable.ic_settings))
+        )
+        category?.let { settings.show(it) }
+        area.addWindow(DesktopWindow(this, area, settings, getString(R.string.app_settings), R.drawable.ic_settings))
     }
 
     private fun openAbout() {

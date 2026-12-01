@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.text.format.Formatter
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -25,6 +26,8 @@ import org.handtop.desktop.ui.styleButton
 import org.handtop.desktop.ui.dpi
 import org.handtop.desktop.wm.WindowContent
 import org.handtop.desktop.wm.WindowHost
+import org.handtop.desktop.windows.WindowsPackage
+import org.handtop.desktop.windows.WindowsSetup
 
 /**
  * Window that installs (or replaces) the Linux environment and shows the progress, including
@@ -45,6 +48,8 @@ class LinuxSetupContent(
     private val chooserTitle = TextView(context)
     private val chooser = RadioGroup(context)
     private val warning = TextView(context)
+    /** «Also Windows programs»: shown while the chosen distribution can run them and they are not installed. */
+    private val windowsCheck = TextView(context)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
     private val status = TextView(context)
     private val installButton = Button(context)
@@ -93,6 +98,16 @@ class LinuxSetupContent(
             })
         }
         column.addView(chooser)
+        windowsCheck.textSize = 14f
+        windowsCheck.setTextColor(Palette.TEXT)
+        windowsCheck.minHeight = dpi(36)
+        windowsCheck.gravity = Gravity.CENTER_VERTICAL
+        windowsCheck.setPadding(0, dpi(8), 0, 0)
+        windowsCheck.setOnClickListener {
+            WindowsSetup.installAfterLinux(context, !WindowsSetup.installsAfterLinux(context))
+            render()
+        }
+        column.addView(windowsCheck)
         warning.setTextColor(Palette.WARNING)
         warning.textSize = 13f
         warning.setPadding(0, dpi(6), 0, dpi(6))
@@ -149,7 +164,8 @@ class LinuxSetupContent(
         showDialog(
             context.dialogBuilder()
                 .setTitle(R.string.linux_setup_reinstall)
-                .setMessage(context.getString(R.string.linux_replace_warning, installed.title))
+                .setMessage(context.getString(R.string.linux_replace_warning, installed.title) +
+                    if (WindowsPackage.isInstalled(context)) "\n\n" + context.getString(R.string.linux_setup_windows_lost) else "")
                 .setPositiveButton(R.string.linux_setup_reinstall) { _, _ -> LinuxInstaller.install(context, selectedDistro()) }
                 .setNegativeButton(android.R.string.cancel, null),
         )
@@ -178,6 +194,11 @@ class LinuxSetupContent(
             else -> ""
         }
         warning.visibility = if (warning.text.isEmpty()) View.GONE else View.VISIBLE
+
+        val offerWindows = !running && WindowsPackage.supports(selectedDistro()) && !WindowsPackage.isInstalled(context)
+        windowsCheck.visibility = if (offerWindows) View.VISIBLE else View.GONE
+        windowsCheck.text = (if (WindowsSetup.installsAfterLinux(context)) "☑  " else "☐  ") +
+            context.getString(R.string.linux_setup_windows, size(WindowsPackage.DOWNLOAD_BYTES))
 
         progress.visibility = if (running) View.VISIBLE else View.GONE
         progress.isIndeterminate = state.total <= 0
