@@ -2,6 +2,7 @@ package org.handtop.desktop.windows
 
 import android.content.Context
 import android.util.Log
+import org.handtop.desktop.files.FileKinds
 import org.handtop.desktop.linux.DistroCommands
 import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxEnv
@@ -90,10 +91,38 @@ object WindowsMenu {
         val rootfs = LinuxEnv.rootfs(context)
         if (WindowsPackage.installedVersion(rootfs) == null) return false
         val wanted = LinkedHashMap<String, String>()
-        for (s in shortcuts(rootfs)) wanted[fileName(s)] = desktopEntry(s, icon(context, rootfs, s))
+        val shortcuts = shortcuts(rootfs)
+        val icons = HashMap<String, String?>()
+        for (s in shortcuts) {
+            val icon = icon(context, rootfs, s)
+            icons[s.target.lowercase(Locale.ROOT)] = icon
+            wanted[fileName(s)] = desktopEntry(s, icon)
+        }
+        // «Open with»: one hidden entry per program, named like its Start entry when it has one.
+        for ((exe, list) in associations(rootfs).groupBy { it.exe.lowercase(Locale.ROOT) }) {
+            val mimes = list.map { FileKinds.mimeOf(File("file.${it.extension}"), false) }
+                .filter { it != "application/octet-stream" }.distinct()
+            if (mimes.isEmpty()) continue
+            val shortcut = shortcuts.firstOrNull { it.target.lowercase(Locale.ROOT) == exe }
+            val name = shortcut?.name ?: list.first().name
+            val text = WindowsAssociations.desktopEntry(list.first().exe, name, mimes) +
+                (icons[exe]?.let { "Icon=$it\n" } ?: "")
+            wanted["${FILE_PREFIX}open-${slug(name)}.desktop"] = text
+        }
         val changed = writeEntries(rootfs, wanted)
         LinuxApps.scan(context)
         return changed
+    }
+
+    /** The programs' file types from the prefix's registry (empty if it cannot be read). */
+    private fun associations(rootfs: File): List<WindowsAssociations.Association> = try {
+        val prefix = File(rootfs, WindowsPrefix.DIR)
+        WindowsAssociations.parse(
+            File(prefix, "system.reg").takeIf { it.isFile }?.readText() ?: "",
+            File(prefix, "user.reg").takeIf { it.isFile }?.readText() ?: "",
+        )
+    } catch (e: IOException) {
+        emptyList()
     }
 
     /** [sync] on its own thread. */
