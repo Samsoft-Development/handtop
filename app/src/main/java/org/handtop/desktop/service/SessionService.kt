@@ -18,6 +18,7 @@ import org.handtop.desktop.linux.LinuxApps
 import org.handtop.desktop.linux.LinuxInstaller
 import org.handtop.desktop.linux.LinuxSetup
 import org.handtop.desktop.term.TermSessions
+import org.handtop.desktop.windows.WindowsSetup
 
 /**
  * Foreground service that keeps the app process — and with it the shell and Linux
@@ -53,6 +54,14 @@ class SessionService : Service() {
                 val step = setup.steps.getOrNull(setup.position - 1)?.first
                 getString(R.string.notif_setup, step?.let { LinuxSetup.title(this, it) } ?: "", setup.position, setup.steps.size)
             }
+            WindowsSetup.isRunning -> WindowsSetup.state.let { setup ->
+                if (setup.removing) {
+                    getString(R.string.notif_windows_removing)
+                } else {
+                    val step = setup.steps.getOrNull(setup.position - 1)?.first
+                    getString(R.string.notif_windows_setup, step?.let { WindowsSetup.title(this, it) } ?: "", setup.position, setup.steps.size)
+                }
+            }
             else -> getString(R.string.notif_sessions, TermSessions.hosts.size)
         }
         return Notification.Builder(this, CHANNEL_ID)
@@ -70,7 +79,7 @@ class SessionService : Service() {
         private const val TAG = "SessionService"
 
         private fun isNeeded() =
-            TermSessions.hosts.isNotEmpty() || LinuxInstaller.isRunning || LinuxSetup.isRunning ||
+            TermSessions.hosts.isNotEmpty() || LinuxInstaller.isRunning || LinuxSetup.isRunning || WindowsSetup.isRunning ||
                 LinuxApps.running.isNotEmpty()
 
         /** Start, refresh or stop the service to match the current sessions / installs. */

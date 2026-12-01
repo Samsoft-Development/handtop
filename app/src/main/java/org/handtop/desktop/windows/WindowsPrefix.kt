@@ -1,0 +1,83 @@
+package org.handtop.desktop.windows
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Paths
+
+/**
+ * The one Wine prefix (the "Windows computer", drive C:) at [DIR] inside Linux, and what
+ * HandTop sets in it: Wine's Wayland driver (the only one that gets Android keyboard text in
+ * any language), the phone's storage as drive D:, the Linux root (Z:) hidden from open/save
+ * dialogs, and Windows' own folders (Documents, Downloads…) pointing at the phone's.
+ */
+object WindowsPrefix {
+
+    /** Inside the root filesystem. */
+    const val DIR = "root/.wine"
+    /** Wine names the user's folder after USER, which HandTop sets to root. */
+    private const val USER_DIR = "$DIR/drive_c/users/root"
+    private const val PHONE = "/sdcard"
+
+    /** Windows folder → the phone's folder (Android's standard names), in this order. */
+    private val FOLDERS = listOf(
+        "Documents" to "Documents",
+        "Downloads" to "Download",
+        "Music" to "Music",
+        "Pictures" to "Pictures",
+        "Videos" to "Movies",
+    )
+
+    /** HandTop's settings for the prefix, for `regedit /S` (REGEDIT4, CRLF). */
+    fun registry(): String = listOf(
+        "REGEDIT4",
+        "",
+        "[HKEY_CURRENT_USER\\Software\\Wine\\Drivers]",
+        "\"Graphics\"=\"wayland\"",
+        "",
+        // Z: (the whole Linux system) stays usable for paths, but dialogs do not offer it.
+        "[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer]",
+        "\"NoDrives\"=dword:02000000",
+        "",
+    ).joinToString("\r\n")
+
+    /** The Windows folders to point at phone folders that exist (names as in [phoneDirs]). */
+    fun folderLinks(phoneDirs: Set<String>): Map<String, String> =
+        FOLDERS.filter { it.second in phoneDirs }.toMap()
+
+    /**
+     * Points each Windows folder in [links] at `/sdcard/<phone folder>`: an old link or an
+     * empty folder is replaced; a folder with files in it is left alone (never lose anything).
+     */
+    fun applyLinks(rootfs: File, links: Map<String, String>) {
+        val users = File(rootfs, USER_DIR)
+        users.mkdirs()
+        for ((windows, phone) in links) {
+            val folder = File(users, windows)
+            val path = folder.toPath()
+            try {
+                when {
+                    Files.isSymbolicLink(path) -> Files.delete(path)
+                    folder.isDirectory -> if (folder.list().isNullOrEmpty()) folder.delete() else continue
+                    folder.exists() -> continue
+                }
+                Files.createSymbolicLink(path, Paths.get("$PHONE/$phone"))
+            } catch (e: IOException) {
+                // Left as it is: the program still has a folder there.
+            }
+        }
+    }
+
+    /** Drive D: is the phone's storage while HandTop may read it, and gone otherwise. */
+    fun applyDrives(rootfs: File, phone: Boolean) {
+        val devices = File(rootfs, "$DIR/dosdevices")
+        devices.mkdirs()
+        val d = File(devices, "d:").toPath()
+        try {
+            if (Files.exists(d, LinkOption.NOFOLLOW_LINKS)) Files.delete(d)
+            if (phone) Files.createSymbolicLink(d, Paths.get(PHONE))
+        } catch (_: IOException) {
+        }
+    }
+}
