@@ -15,10 +15,10 @@ import java.io.IOException
 object WindowsPackage {
 
     /** Wine version, box64 version, package revision. */
-    const val VERSION = "11.0-0.4.4-1"
+    const val VERSION = "11.0-0.4.4-2"
     const val URL = "https://github.com/nokiastore9/handtop/releases/download/windows-$VERSION/handtop-windows-$VERSION-arm64.tar.xz"
-    const val SHA256 = "26506c8791d9ca0b727f686a7537359ba9141f623621499e8b41842184218890"
-    const val DOWNLOAD_BYTES = 84_598_896L
+    const val SHA256 = "9b02531cb46e0f6de1c9c3501d8667ae1ec0060caed4f8fe8f2296cabbe085db"
+    const val DOWNLOAD_BYTES = 85_304_180L
     /** The unpacked package (557 MB measured) and a fresh prefix (~600 MB), for the free-space check. */
     const val INSTALLED_BYTES = 560_000_000L + 600_000_000L
 
