@@ -145,6 +145,7 @@ object WindowsMenu {
     /**
      * The program's icon as a PNG inside Linux (made once), or null if it has none: the
      * package copies the program's .ico out of the .exe, Android decodes it (its largest image).
+     * A program without one is remembered (`<name>.none`), not asked again at every sync.
      */
     private fun icon(context: Context, rootfs: File, s: Shortcut): String? {
         val name = slug(s.name)
@@ -152,11 +153,17 @@ object WindowsMenu {
         val png = File(rootfs, path.removePrefix("/"))
         if (png.isFile && png.length() > 0) return path
         png.parentFile?.mkdirs()
+        val none = File(png.parentFile, "$name.none")
+        if (none.isFile) return null
+        val exe = WindowsPrefix.linuxPath(rootfs, s.target) ?: return null
         val ico = File(png.parentFile, "$name.ico")
         val log = File(rootfs, "tmp/handtop-windows-menu.log")
         try {
-            val code = DistroCommands.run(context, log, "handtop-windows icon ${shellQuote(s.target)} ${shellQuote("/$ICONS/$name.ico")}") { _, _ -> }
-            if (code != 0 || !ico.isFile) return null
+            val code = DistroCommands.run(context, log, "handtop-windows icon ${shellQuote(exe)} ${shellQuote("/$ICONS/$name.ico")}") { _, _ -> }
+            if (code != 0 || !ico.isFile) {
+                none.writeText("")
+                return null
+            }
             val bitmap = BitmapFactory.decodeFile(ico.path) ?: return null
             val scaled = Bitmap.createScaledBitmap(bitmap, ICON_PX, ICON_PX, true)
             png.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }

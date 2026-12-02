@@ -99,6 +99,21 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun windowsPathsOnDriveCBecomeLinuxPaths() {
+        // Without Wine (winepath would start a wineserver in a proot that kills it on exit).
+        val exe = File(rootfs, "root/.wine/drive_c/Program Files/Notepad++/notepad++.exe")
+        exe.parentFile!!.mkdirs()
+        exe.writeText("MZ")
+        val linux = "/root/.wine/drive_c/Program Files/Notepad++/notepad++.exe"
+        assertEquals(linux, WindowsPrefix.linuxPath(rootfs, "C:\\Program Files\\Notepad++\\notepad++.exe"))
+        // Windows paths ignore case.
+        assertEquals(linux, WindowsPrefix.linuxPath(rootfs, "c:\\PROGRAM FILES\\notepad++\\NOTEPAD++.EXE"))
+        assertEquals(null, WindowsPrefix.linuxPath(rootfs, "C:\\Program Files\\Gone\\gone.exe"))
+        assertEquals(null, WindowsPrefix.linuxPath(rootfs, "C:\\Program Files\\..\\..\\..\\etc\\passwd"))
+        assertEquals(null, WindowsPrefix.linuxPath(rootfs, "notepad.exe"))
+    }
+
+    @Test
     fun phoneAccessGrantedLaterLinksTheFolders() {
         // wineboot made the folders while HandTop could not read the phone; access comes later.
         File(users, "Documents").mkdirs()

@@ -209,7 +209,9 @@ object WindowsSetup {
         log.delete()
         var error: String? = null
 
-        fun report(index: Int, fraction: Float, detail: String) {
+        val throttle = ProgressThrottle(150)
+        fun report(index: Int, fraction: Float, detail: String, force: Boolean = false) {
+            if (!throttle.ready(SystemClock.uptimeMillis(), force)) return
             val progress = (index + fraction.coerceIn(0f, 1f)) / steps.size
             publish(State(statuses.toList(), running = true, progress = progress, detail = detail), app)
         }
@@ -217,7 +219,7 @@ object WindowsSetup {
         for ((index, step) in steps.withIndex()) {
             if (error != null) break
             statuses[index] = step to Status.RUNNING
-            report(index, 0f, "")
+            report(index, 0f, "", force = true)
             val result = try {
                 runStep(app, rootfs, distro, step, log) { fraction, detail -> report(index, fraction, detail) }
                 Status.DONE

@@ -74,6 +74,22 @@ object WindowsPrefix {
             }
         }
 
+    /**
+     * The Linux path (inside Linux, starting with `/`) of [windowsPath], a file on drive C:, found
+     * the way Windows does: ignoring case. Null when it is not on C: or does not exist. Done
+     * without Wine: `winepath` would start a wineserver in its own proot, which kills it on exit.
+     */
+    fun linuxPath(rootfs: File, windowsPath: String): String? {
+        val match = Regex("^[cC]:[\\\\/](.*)$").find(windowsPath) ?: return null
+        var dir = File(rootfs, "$DIR/drive_c")
+        for (part in match.groupValues[1].split('\\', '/').filter { it.isNotEmpty() }) {
+            if (part == "." || part == "..") return null
+            dir = dir.listFiles()?.firstOrNull { it.name.equals(part, ignoreCase = true) } ?: return null
+        }
+        if (!dir.isFile) return null
+        return "/" + dir.relativeTo(rootfs).invariantSeparatorsPath
+    }
+
     /** The Windows folders to point at phone folders that exist (names as in [phoneDirs]). */
     fun folderLinks(phoneDirs: Set<String>): Map<String, String> =
         FOLDERS.filter { it.second in phoneDirs }.toMap()
