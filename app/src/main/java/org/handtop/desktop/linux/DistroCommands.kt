@@ -51,11 +51,12 @@ internal object DistroCommands {
                 line.setLength(0)
                 if (text.isEmpty()) return
                 progress.line(text)
+                val shown = displayLine(text) ?: return
                 // At most a few updates a second: the main thread has windows to draw.
                 val now = SystemClock.uptimeMillis()
                 if (now - lastReport >= 150) {
                     lastReport = now
-                    onLine(progress.fraction, text)
+                    onLine(progress.fraction, shown)
                 }
             }
             process.inputStream.bufferedReader().use { reader ->
@@ -69,6 +70,20 @@ internal object DistroCommands {
             }
         }
         return process.waitFor()
+    }
+
+    /** Terminal colour and cursor codes (CSI sequences). */
+    private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+    /**
+     * [line] of a command's output as the progress line shows it: without terminal colours, and
+     * nothing for box64's own messages (a missing optional library, say), which read like
+     * failures. The log keeps everything.
+     */
+    fun displayLine(line: String): String? {
+        val text = ANSI.replace(line, "").trim()
+        if (text.isEmpty() || text.startsWith("[BOX64]")) return null
+        return text
     }
 
     /**
