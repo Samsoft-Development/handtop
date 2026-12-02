@@ -25,14 +25,14 @@ BOX64_SHA256=99c6de4f509e46ab1de15df740d0e0ea338a7790efa3f67510dfbb975cc24029
 WINE_VERSION=11.0
 WINE_URL=https://github.com/Kron4ek/Wine-Builds/releases/download/$WINE_VERSION/wine-$WINE_VERSION-amd64-wow64.tar.xz
 WINE_SHA256=39574efa1132c3ca0d5c77dd2eddbe4a49cca0d6cc2c290ff4924493a1c40314
-WINE_SOURCE=https://dl.winehq.org/wine/source/11.x/wine-$WINE_VERSION.tar.xz
+WINE_SOURCE=https://dl.winehq.org/wine/source/$WINE_VERSION/wine-$WINE_VERSION.tar.xz
 # Fedora has no package with an x86_64 libgcc_s, so the package brings Ubuntu's (GCC 16).
 LIBGCC_VERSION=16-20260322-1ubuntu1cross1
 LIBGCC_URL=http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16-cross/libgcc-s1-amd64-cross_${LIBGCC_VERSION}_all.deb
 LIBGCC_SHA256=081d2dcdd0ec5265b0f073ce3333ce8724519feab7fb76434b9a41c5d0fba5ec
 LIBGCC_SOURCE=https://launchpad.net/ubuntu/+source/gcc-16-cross/9ubuntu1
 # Bump when the package changes without a new box64 or Wine (scripts, fixes).
-PACKAGE_REVISION=5
+PACKAGE_REVISION=6
 VERSION=$WINE_VERSION-$BOX64_VERSION-$PACKAGE_REVISION
 GLIBC_MAX=2.41
 

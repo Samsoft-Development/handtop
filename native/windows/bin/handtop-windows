@@ -46,8 +46,13 @@ stop)
 icon)
     # The program's first icon group as an .ico file; HandTop decodes it (icotool refuses some
     # real-world icons, Android's decoder does not).
-    [ $# -eq 3 ] || { echo "usage: handtop-windows icon <windows exe> <ico>" >&2; exit 2; }
-    exe=$(winpath -u "$2")
+    # HandTop passes a Linux path: winepath would start a wineserver here, in a proot that
+    # kills it when this command ends (and a program started meanwhile with it).
+    [ $# -eq 3 ] || { echo "usage: handtop-windows icon <exe, Linux or Windows path> <ico>" >&2; exit 2; }
+    case "$2" in
+        /*) exe=$2 ;;
+        *) exe=$(winpath -u "$2") ;;
+    esac
     [ -f "$exe" ] || exit 1
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT

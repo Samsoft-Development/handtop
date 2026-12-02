@@ -10,8 +10,9 @@ dates of the earlier ones are when they were finished.
 - **Windows programs** (Settings → Windows programs) on Debian, Ubuntu and Fedora:
   - **Setup.** HandTop downloads its own package (box64 0.4.4 and Wine 11.0 in WoW64 mode, about
     85 MB) and sets it up with progress, like the Linux setup. Microsoft fonts, .NET (Wine Mono)
-    and the Visual C++ runtimes are optional downloads, sizes shown. It is also offered in the
-    Linux install window and when you open an `.exe` first.
+    and the Visual C++ runtimes are optional downloads, sizes shown, and can be added later. The
+    installation can be cancelled. It is also offered in the Linux install window and when you
+    open an `.exe` first.
   - **Running programs.** Files runs `.exe`, `.msi`, `.bat` and `.lnk`. It unpacks disc images
     (`.iso`) next to them and offers their installer. Installed programs appear in Start under
     «Windows» with their icons, and in «Open in …» for their file types.
