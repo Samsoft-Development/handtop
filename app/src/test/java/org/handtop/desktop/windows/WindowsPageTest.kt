@@ -2,6 +2,8 @@ package org.handtop.desktop.windows
 
 import org.handtop.desktop.linux.Distro
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WindowsPageTest {
@@ -37,6 +39,15 @@ class WindowsPageTest {
     @Test
     fun installedOld() {
         assertEquals(WindowsPageState.UPDATE, windowsPageState(Distro.UBUNTU, installing = false, installedVersion = "11.0-0.4.4-0"))
+    }
+
+    @Test
+    fun aHalfSetUpPackageCanBeRemoved() {
+        assertTrue(windowsRemovable(WindowsPageState.NOT_INSTALLED, packageVersion = "11.0-0.4.4-5"))
+        assertFalse(windowsRemovable(WindowsPageState.NOT_INSTALLED, packageVersion = null))
+        assertTrue(windowsRemovable(WindowsPageState.INSTALLED, packageVersion = WindowsPackage.VERSION))
+        assertTrue(windowsRemovable(WindowsPageState.UPDATE, packageVersion = "11.0-0.4.4-0"))
+        assertFalse(windowsRemovable(WindowsPageState.INSTALLING, packageVersion = WindowsPackage.VERSION))
     }
 
     @Test

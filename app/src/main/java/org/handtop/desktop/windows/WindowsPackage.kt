@@ -15,10 +15,10 @@ import java.io.IOException
 object WindowsPackage {
 
     /** Wine version, box64 version, package revision. */
-    const val VERSION = "11.0-0.4.4-4"
+    const val VERSION = "11.0-0.4.4-5"
     const val URL = "https://github.com/nokiastore9/handtop/releases/download/windows-$VERSION/handtop-windows-$VERSION-arm64.tar.xz"
-    const val SHA256 = "9c11744a848aa1c5d3d65bcbed1b6c7b1999f21f684b9877942dd5504746bc09"
-    const val DOWNLOAD_BYTES = 84_828_876L
+    const val SHA256 = "7a62ab430cceee459c69683b37934f280ee363d685d4f6194b88d202ac6522bc"
+    const val DOWNLOAD_BYTES = 85_773_660L
     /** The unpacked package (557 MB measured) and a fresh prefix (~600 MB), for the free-space check. */
     const val INSTALLED_BYTES = 560_000_000L + 600_000_000L
 
@@ -31,10 +31,26 @@ object WindowsPackage {
         Distro.ALPINE, null -> false
     }
 
-    fun installedVersion(rootfs: File): String? = try {
+    /** HandTop writes it into [DIR] once every setup step has finished. */
+    private const val READY = "READY"
+
+    /** The unpacked package's version, whether or not its setup finished; null if there is none. */
+    fun packageVersion(rootfs: File): String? = try {
         File(rootfs, "$DIR/VERSION").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
     } catch (_: IOException) {
         null
+    }
+
+    /**
+     * The version of a package that is set up, or null. A package whose setup stopped (a failed
+     * step, HandTop closed) is not installed: the settings page offers to install it again.
+     */
+    fun installedVersion(rootfs: File): String? =
+        packageVersion(rootfs)?.takeIf { File(rootfs, "$DIR/$READY").isFile }
+
+    /** Marks the unpacked package as set up. Unpacking a package replaces [DIR], mark and all. */
+    fun markReady(rootfs: File) {
+        File(rootfs, "$DIR/$READY").writeText((packageVersion(rootfs) ?: "") + "\n")
     }
 
     fun isInstalled(context: Context): Boolean =

@@ -3,7 +3,7 @@ package org.handtop.desktop.windows
 /**
  * Optional parts of Windows programs support, each downloaded from its original publisher (with
  * the size shown and the user's consent: checkboxes in the settings page) and pinned by SHA-256:
- *  - [Component.FONTS]: Microsoft's core fonts (Arial, Times New RomanвЂ¦, with Cyrillic), which
+ *  - [Component.FONTS]: Microsoft's core fonts (Arial, Times New Roman…, with Cyrillic), which
  *    documents from Windows expect; their self-extracting installers from the corefonts project;
  *  - [Component.DOTNET]: Wine Mono, Wine's .NET for .NET programs, the version Wine 11.0 asks for;
  *  - [Component.VCRUNTIME]: Microsoft's Visual C++ runtimes (64- and 32-bit) that most programs
@@ -37,7 +37,7 @@ object WindowsComponents {
         Triple("webdin32", "64595b5abc1080fba8610c5c34fab5863408e806aafe84653ca8575bed17d75a", 185_072L),
     ).map { (name, sha, bytes) -> Download("https://downloads.sourceforge.net/corefonts/$name.exe", sha, bytes, "$name.exe") }
 
-    /** Visual C++ 2015вЂ“2026 (14.5x), Microsoft's versioned addresses (the path names the SHA-256). */
+    /** Visual C++ 2015–2026 (14.5x), Microsoft's versioned addresses (the path names the SHA-256). */
     private const val VC = "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4"
 
     fun downloads(c: Component): List<Download> = when (c) {
@@ -63,9 +63,29 @@ object WindowsComponents {
             downloads(c).joinToString(" ") { "$dir/${it.name}" } +
             "; do cabextract -q -L -F '*.ttf' -d $FONTS_DIR \"\$f\" || exit 1; done"
         Component.DOTNET -> "$WINE msiexec /i $dir/$MONO /qn"
-        // 3010: installed, Windows would want a restart.
-        Component.VCRUNTIME -> downloads(c).joinToString(" && ") {
-            "{ $WINE $dir/${it.name} /install /quiet /norestart; r=\$?; [ \$r -eq 0 ] || [ \$r -eq 3010 ]; }"
-        }
+        Component.VCRUNTIME -> downloads(c).joinToString(" && ") { burnInstall("$dir/${it.name}") }
+    }
+
+    /** Seconds a Burn installer whose log has its exit code gets to end by itself. */
+    private const val BURN_GRACE_S = 20
+
+    /**
+     * Installs with the WiX Burn installer [exe] (a path inside Linux), quietly. Exit code 3010
+     * means installed (Windows would want a restart). Under box64 such an installer can hang on
+     * exit after its work is done (seen 2026-12-02, once in three runs): it logs where HandTop
+     * reads it, and once the log has the exit code an installer still running after
+     * [BURN_GRACE_S] seconds is ended. The exit code in the log decides, else the exit status.
+     */
+    private fun burnInstall(exe: String): String {
+        val name = exe.substringAfterLast('/')
+        val log = "$exe.log"
+        val windowsLog = "Z:" + log.replace('/', '\\') // Z: is the Linux root
+        val finished = "grep -q 'i007: Exit code:' $log 2>/dev/null"
+        val succeeded = "grep -qE 'i007: Exit code: 0x(0|bc2),' $log 2>/dev/null"
+        return "{ rm -f $log; $WINE $exe /install /quiet /norestart /log '$windowsLog' & p=\$!; w=0; " +
+            "while kill -0 \$p 2>/dev/null; do " +
+            "if $finished; then w=\$((w+2)); if [ \$w -ge $BURN_GRACE_S ]; then " +
+            "$WINE taskkill /f /im $name; sleep 2; kill \$p 2>/dev/null; break; fi; fi; " +
+            "sleep 2; done; wait \$p; r=\$?; $succeeded || [ \$r -eq 0 ] || [ \$r -eq 3010 ]; }"
     }
 }

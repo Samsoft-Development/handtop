@@ -91,7 +91,8 @@ object WindowsMenu {
      */
     fun sync(context: Context): Boolean {
         val rootfs = LinuxEnv.rootfs(context)
-        if (WindowsPackage.installedVersion(rootfs) == null) return false
+        // The setup's last step runs it before the package counts as installed.
+        if (WindowsPackage.packageVersion(rootfs) == null) return false
         val wanted = LinkedHashMap<String, String>()
         val shortcuts = shortcuts(rootfs)
         val icons = HashMap<String, String?>()

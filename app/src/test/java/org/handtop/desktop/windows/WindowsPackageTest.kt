@@ -36,7 +36,21 @@ class WindowsPackageTest {
             assertNull(WindowsPackage.installedVersion(rootfs))
             File(rootfs, "opt/handtop-windows").mkdirs()
             File(rootfs, "opt/handtop-windows/VERSION").writeText("11.0-0.4.4-1\n")
+            WindowsPackage.markReady(rootfs)
             assertEquals("11.0-0.4.4-1", WindowsPackage.installedVersion(rootfs))
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aPackageWhoseSetupStoppedIsNotInstalled() {
+        val rootfs = Files.createTempDirectory("rootfs").toFile()
+        try {
+            File(rootfs, "opt/handtop-windows").mkdirs()
+            File(rootfs, "opt/handtop-windows/VERSION").writeText("11.0-0.4.4-1\n")
+            assertEquals("11.0-0.4.4-1", WindowsPackage.packageVersion(rootfs))
+            assertNull(WindowsPackage.installedVersion(rootfs))
         } finally {
             rootfs.deleteRecursively()
         }

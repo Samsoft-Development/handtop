@@ -15,5 +15,15 @@ fun windowsPageState(distro: Distro?, installing: Boolean, installedVersion: Str
     else -> WindowsPageState.INSTALLED
 }
 
+/**
+ * Whether the page offers «Remove…»: for a set-up package, and for one whose setup stopped
+ * halfway (it takes the space of a whole one).
+ */
+fun windowsRemovable(page: WindowsPageState, packageVersion: String?): Boolean = when (page) {
+    WindowsPageState.INSTALLED, WindowsPageState.UPDATE -> true
+    WindowsPageState.NOT_INSTALLED -> packageVersion != null
+    else -> false
+}
+
 /** What an install started from elsewhere (Linux setup, opening an .exe) includes: fonts for documents. */
 val DEFAULT_OPTIONS = WindowsSetup.Options(fonts = true, dotnet = false, vcRuntime = false)

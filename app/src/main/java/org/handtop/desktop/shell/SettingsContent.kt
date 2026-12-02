@@ -62,6 +62,7 @@ import org.handtop.desktop.windows.WindowsRun
 import org.handtop.desktop.windows.WindowsSetup
 import org.handtop.desktop.windows.WindowsSetupSource
 import org.handtop.desktop.windows.windowsPageState
+import org.handtop.desktop.windows.windowsRemovable
 import android.text.format.Formatter
 
 /** The groups of [SettingsContent], in the order the list shows them. */
@@ -649,7 +650,8 @@ class SettingsContent(
         windowsInstallButton.isEnabled = !LinuxInstaller.isRunning && !LinuxSetup.isRunning
         val present = page == WindowsPageState.INSTALLED || page == WindowsPageState.UPDATE
         windowsProgramsButton.visibility = if (present) View.VISIBLE else View.GONE
-        windowsRemoveButton.visibility = if (present) View.VISIBLE else View.GONE
+        val unpacked = if (distro != null) WindowsPackage.packageVersion(LinuxEnv.rootfs(context)) else null
+        windowsRemoveButton.visibility = if (windowsRemovable(page, unpacked)) View.VISIBLE else View.GONE
         windowsDistroButton.visibility = if (page == WindowsPageState.UNSUPPORTED) View.VISIBLE else View.GONE
         val storage = present && !LinuxEnv.hasStorageAccess(context)
         windowsStorageGroup?.visibility = if (storage) View.VISIBLE else View.GONE

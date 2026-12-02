@@ -223,6 +223,14 @@ object WindowsSetup {
             }
             statuses[index] = step to result
         }
+        if (error == null) {
+            try {
+                WindowsPackage.markReady(rootfs)
+            } catch (e: IOException) {
+                Log.e(TAG, "could not mark the package as set up", e)
+                error = e.message ?: e.javaClass.simpleName
+            }
+        }
         finish(State(statuses.toList(), error = error), app)
     }
 
@@ -260,7 +268,7 @@ object WindowsSetup {
                 }
             }.extract(XZInputStream(input))
         }
-        if (WindowsPackage.installedVersion(rootfs) == null) throw IOException("The package has no VERSION file")
+        if (WindowsPackage.packageVersion(rootfs) == null) throw IOException("The package has no VERSION file")
         file.delete()
     }
 
@@ -342,7 +350,7 @@ object WindowsSetup {
     private fun remove(app: Context, keepPrograms: Boolean) {
         val rootfs = LinuxEnv.rootfs(app)
         val log = File(rootfs, LOG.removePrefix("/"))
-        if (WindowsPackage.installedVersion(rootfs) != null) DistroCommands.run(app, log, "$BIN/handtop-windows stop") { _, _ -> }
+        if (WindowsPackage.packageVersion(rootfs) != null) DistroCommands.run(app, log, "$BIN/handtop-windows stop") { _, _ -> }
         val bin = File(rootfs, "usr/local/bin")
         for (name in COMMAND_NAMES) {
             val link = File(bin, name).toPath()

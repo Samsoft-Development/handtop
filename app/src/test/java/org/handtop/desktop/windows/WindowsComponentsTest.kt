@@ -45,6 +45,18 @@ class WindowsComponentsTest {
     }
 
     @Test
+    fun vcRuntimeInstallerHangingAfterItsWorkIsEnded() {
+        val command = WindowsComponents.installCommand(Component.VCRUNTIME, "/x")
+        // Each installer logs where HandTop can read it (Z: is the Linux root)...
+        assertTrue(command, "/log 'Z:\\x\\VC_redist.x64.exe.log'" in command)
+        assertTrue(command, "/log 'Z:\\x\\VC_redist.x86.exe.log'" in command)
+        // ...and once the log has its exit code, an installer still running is ended.
+        assertTrue(command, "i007: Exit code:" in command)
+        assertTrue(command, "taskkill /f /im VC_redist.x64.exe" in command)
+        assertTrue(command, "taskkill /f /im VC_redist.x86.exe" in command)
+    }
+
+    @Test
     fun fontsGoIntoWindowsFonts() {
         val command = WindowsComponents.installCommand(Component.FONTS, "/x")
         assertTrue(command, "cabextract" in command)
