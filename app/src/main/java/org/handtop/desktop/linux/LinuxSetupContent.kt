@@ -224,7 +224,7 @@ class LinuxSetupContent(
             }
         )
         // Not while the setup installs packages into the system a reinstall would replace.
-        installButton.isEnabled = !(installed != null && openTerminals > 0) && !LinuxSetup.isRunning
+        installButton.isEnabled = !(installed != null && openTerminals > 0) && !LinuxSetup.isRunning && !WindowsSetup.isRunning
     }
 
     private fun label(text: Int, sizeSp: Float, color: Int) = TextView(context).apply {

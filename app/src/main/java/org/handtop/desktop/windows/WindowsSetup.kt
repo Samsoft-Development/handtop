@@ -12,6 +12,8 @@ import org.handtop.desktop.linux.Distro
 import org.handtop.desktop.linux.DistroCommands
 import org.handtop.desktop.linux.FileTrees
 import org.handtop.desktop.linux.LinuxEnv
+import org.handtop.desktop.linux.LinuxInstaller
+import org.handtop.desktop.linux.LinuxSetup
 import org.handtop.desktop.linux.LinuxSetup.Status
 import org.handtop.desktop.linux.TarExtractor
 import org.handtop.desktop.service.SessionService
@@ -162,6 +164,8 @@ object WindowsSetup {
         lastOptions = options
         val distro = LinuxEnv.installedDistro(app)
         if (!WindowsPackage.supports(distro) || distro == null) return
+        // Linux being installed, replaced or set up: its system is not ready for this.
+        if (LinuxInstaller.isRunning || LinuxSetup.isRunning) return
         if (!busy.compareAndSet(false, true)) return
         val steps = steps(options)
         // Components take about four times their download once installed (Wine Mono most).
@@ -181,6 +185,7 @@ object WindowsSetup {
     /** Removes the package; the prefix (programs, their settings) too unless [keepPrograms]. */
     fun uninstall(context: Context, keepPrograms: Boolean) {
         val app = context.applicationContext
+        if (LinuxInstaller.isRunning || LinuxSetup.isRunning) return
         if (!busy.compareAndSet(false, true)) return
         publish(State(running = true, removing = true), app)
         Thread({

@@ -547,7 +547,7 @@ class SettingsContent(
             else -> context.getString(R.string.linux_installed, distro.title)
         }
         removeButton.visibility = if (distro != null) View.VISIBLE else View.GONE
-        removeButton.isEnabled = distro != null && openTerminals == 0 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning
+        removeButton.isEnabled = distro != null && openTerminals == 0 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning && !WindowsSetup.isRunning
         refreshWindows()
     }
 
