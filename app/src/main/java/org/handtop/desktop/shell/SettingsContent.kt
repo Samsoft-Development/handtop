@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import org.handtop.desktop.R
 import org.handtop.desktop.audio.SoundBridge
 import org.handtop.desktop.linux.GpuDrivers
@@ -638,7 +639,9 @@ class SettingsContent(
             // A refusal before any step (not enough space) has no progress view to show it.
             WindowsPageState.NOT_INSTALLED -> if (setup.steps.isEmpty()) setup.error ?: "" else ""
             WindowsPageState.INSTALLED -> installed?.split('-')?.let { context.getString(R.string.settings_windows_installed, it[0], it.getOrElse(1) { "" }) } ?: ""
-            WindowsPageState.UPDATE -> context.getString(R.string.settings_windows_update, size(WindowsPackage.DOWNLOAD_BYTES))
+            // A refused update (not enough space) has no progress view to show it either.
+            WindowsPageState.UPDATE -> if (setup.steps.isEmpty() && setup.error != null) setup.error
+                else context.getString(R.string.settings_windows_update, size(WindowsPackage.DOWNLOAD_BYTES))
         }
         windowsStatus.visibility = if (windowsStatus.text.isNullOrEmpty()) View.GONE else View.VISIBLE
 
@@ -660,9 +663,9 @@ class SettingsContent(
 
     /** The sizes and the optional parts' checkboxes (the sizes follow the checks). */
     private fun renderWindowsChoice() {
-        val chosen = WindowsSetup.steps(windowsChoice).mapNotNull { WindowsComponents.of(it) }
-        val download = WindowsPackage.DOWNLOAD_BYTES + chosen.sumOf { WindowsComponents.bytes(it) }
-        val taken = WindowsPackage.INSTALLED_BYTES + chosen.sumOf { 4 * WindowsComponents.bytes(it) }
+        val prefixExists = File(LinuxEnv.rootfs(context), "${WindowsPrefix.DIR}/system.reg").isFile
+        val download = WindowsSetup.downloadBytes(windowsChoice)
+        val taken = WindowsSetup.diskBytes(windowsChoice, prefixExists)
         windowsSizes.text = context.getString(R.string.settings_windows_sizes, size(download), size(taken))
         windowsOptions.removeAllViews()
         fun check(text: Int, component: WindowsComponents.Component, on: Boolean, toggle: () -> Unit) {

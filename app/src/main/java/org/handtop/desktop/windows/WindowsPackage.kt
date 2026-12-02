@@ -19,8 +19,11 @@ object WindowsPackage {
     const val URL = "https://github.com/nokiastore9/handtop/releases/download/windows-$VERSION/handtop-windows-$VERSION-arm64.tar.xz"
     const val SHA256 = "7a62ab430cceee459c69683b37934f280ee363d685d4f6194b88d202ac6522bc"
     const val DOWNLOAD_BYTES = 85_773_660L
-    /** The unpacked package (557 MB measured) and a fresh prefix (~600 MB), for the free-space check. */
-    const val INSTALLED_BYTES = 560_000_000L + 600_000_000L
+    /** The unpacked package (557 MB measured), for the free-space check. */
+    const val PACKAGE_BYTES = 560_000_000L
+    /** A fresh prefix (~600 MB). */
+    const val PREFIX_BYTES = 600_000_000L
+    const val INSTALLED_BYTES = PACKAGE_BYTES + PREFIX_BYTES
 
     /** Inside the root filesystem. */
     const val DIR = "opt/handtop-windows"

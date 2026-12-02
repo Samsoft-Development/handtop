@@ -66,6 +66,25 @@ class WindowsSetupTest {
     }
 
     @Test
+    fun anUpdateNeedsRoomForThePackageOnly() {
+        // The prefix stays; the old package is removed before the new one is unpacked.
+        val none = Options(fonts = false, dotnet = false, vcRuntime = false)
+        assertEquals(WindowsPackage.DOWNLOAD_BYTES, WindowsSetup.downloadBytes(none))
+        assertEquals(WindowsPackage.PACKAGE_BYTES, WindowsSetup.diskBytes(none, prefixExists = true))
+    }
+
+    @Test
+    fun aFreshInstallNeedsThePrefixAndTheChosenParts() {
+        val fonts = Options(fonts = true, dotnet = false, vcRuntime = false)
+        val fontBytes = WindowsComponents.bytes(WindowsComponents.Component.FONTS)
+        assertEquals(WindowsPackage.DOWNLOAD_BYTES + fontBytes, WindowsSetup.downloadBytes(fonts))
+        assertEquals(
+            WindowsPackage.PACKAGE_BYTES + WindowsPackage.PREFIX_BYTES + 4 * fontBytes,
+            WindowsSetup.diskBytes(fonts, prefixExists = false),
+        )
+    }
+
+    @Test
     fun refusesWhenSpaceIsShort() {
         assertFalse(WindowsSetup.hasRoom(freeBytes = 1_000_000_000, neededBytes = 1_400_000_000))
         assertTrue(WindowsSetup.hasRoom(freeBytes = 2_000_000_000, neededBytes = 1_400_000_000))

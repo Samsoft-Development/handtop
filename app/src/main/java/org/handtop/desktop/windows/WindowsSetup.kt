@@ -118,6 +118,21 @@ object WindowsSetup {
 
     fun hasRoom(freeBytes: Long, neededBytes: Long): Boolean = freeBytes >= neededBytes
 
+    /** What an installation with [options] downloads: the package and the chosen parts. */
+    fun downloadBytes(options: Options): Long =
+        WindowsPackage.DOWNLOAD_BYTES + components(options).sumOf { WindowsComponents.bytes(it) }
+
+    /**
+     * What it takes on disk: the package, a new prefix unless [prefixExists] (an update, or
+     * programs kept at removal), and the chosen parts at about four times their download (Wine
+     * Mono most).
+     */
+    fun diskBytes(options: Options, prefixExists: Boolean): Long =
+        WindowsPackage.PACKAGE_BYTES + (if (prefixExists) 0 else WindowsPackage.PREFIX_BYTES) +
+            components(options).sumOf { 4 * WindowsComponents.bytes(it) }
+
+    private fun components(options: Options) = steps(options).mapNotNull { WindowsComponents.of(it) }
+
     fun title(context: Context, step: Step): String = when (step) {
         Step.DOWNLOAD -> context.getString(R.string.windows_step_download, Formatter.formatShortFileSize(context, WindowsPackage.DOWNLOAD_BYTES))
         Step.UNPACK -> context.getString(R.string.windows_step_unpack)
@@ -168,9 +183,8 @@ object WindowsSetup {
         if (LinuxInstaller.isRunning || LinuxSetup.isRunning) return
         if (!busy.compareAndSet(false, true)) return
         val steps = steps(options)
-        // Components take about four times their download once installed (Wine Mono most).
-        val needed = WindowsPackage.DOWNLOAD_BYTES + WindowsPackage.INSTALLED_BYTES +
-            steps.mapNotNull { WindowsComponents.of(it) }.sumOf { 4 * WindowsComponents.bytes(it) }
+        val prefixExists = File(LinuxEnv.rootfs(app), "${WindowsPrefix.DIR}/system.reg").isFile
+        val needed = downloadBytes(options) + diskBytes(options, prefixExists)
         val free = app.filesDir.usableSpace
         if (!hasRoom(free, needed)) {
             busy.set(false)
