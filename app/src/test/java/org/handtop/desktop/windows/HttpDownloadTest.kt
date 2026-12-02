@@ -70,6 +70,19 @@ class HttpDownloadTest {
     }
 
     @Test
+    fun cancelKeepsThePartForLater() {
+        val target = File(dir, "file.bin")
+        File(dir, "file.bin.part").writeBytes(body.copyOf(4))
+        try {
+            HttpDownload(url, target, sha(body), body.size.toLong(), cancelled = { true }).run { _, _ -> }
+            fail("a cancelled download must stop")
+        } catch (_: HttpDownload.Cancelled) {
+        }
+        assertFalse(target.exists())
+        assertArrayEquals(body.copyOf(4), File(dir, "file.bin.part").readBytes())
+    }
+
+    @Test
     fun mismatchDeletesThePart() {
         val target = File(dir, "file.bin")
         try {

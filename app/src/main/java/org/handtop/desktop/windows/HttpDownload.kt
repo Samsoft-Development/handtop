@@ -18,7 +18,12 @@ class HttpDownload(
     private val target: File,
     private val sha256: String,
     private val size: Long,
+    /** Asked before each piece: true stops the download, keeping the part for a later try. */
+    private val cancelled: () -> Boolean = { false },
 ) {
+
+    /** The download was cancelled; its part stays for the next try. */
+    class Cancelled : IOException("Cancelled")
 
     /** Blocks until done; [onProgress] gets bytes so far and the total. */
     fun run(onProgress: (done: Long, total: Long) -> Unit) {
@@ -43,6 +48,7 @@ class HttpDownload(
                 FileOutputStream(part, offset > 0).use { out ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (cancelled()) throw Cancelled()
                         val n = input.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)

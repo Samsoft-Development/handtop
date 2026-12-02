@@ -61,8 +61,17 @@ class WindowsSetupTest {
     fun wineCommandsWaitForWine() {
         // proot kills what is left when the command ends: the registry must be saved first.
         val command = WindowsSetup.wineCommand("/opt/handtop-windows/bin/wine regedit /S /tmp/x.reg")
-        assertTrue(command, command.startsWith("( /opt/handtop-windows/bin/wine regedit /S /tmp/x.reg ); r=$?; "))
+        assertTrue(command, "( /opt/handtop-windows/bin/wine regedit /S /tmp/x.reg ); r=$?; " in command)
         assertTrue(command, command.endsWith("timeout 300 /opt/handtop-windows/bin/wineserver -w; exit ${'$'}r"))
+    }
+
+    @Test
+    fun wineCommandsHaveATimeLimit() {
+        // A Windows installer that never ends must not hold the setup forever: after the limit
+        // every Wine process is ended, and the command fails.
+        val command = WindowsSetup.wineCommand("/opt/handtop-windows/bin/wine msiexec /i /tmp/x.msi /qn")
+        assertTrue(command, "sleep ${WindowsSetup.WINE_STEP_LIMIT_S}; /opt/handtop-windows/bin/wineserver -k" in command)
+        assertTrue(WindowsSetup.WINE_STEP_LIMIT_S >= 600)
     }
 
     @Test

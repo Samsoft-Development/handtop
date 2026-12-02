@@ -90,6 +90,9 @@
     <string name="windows_step_menu">Windows programs in Start</string>
     <string name="windows_error_space">Not enough free space: %1$s needed, %2$s free.</string>
     <string name="windows_error_code">the command stopped with code %1$d</string>
+    <string name="windows_cancelled">the installation was cancelled</string>
+    <string name="windows_cancelling">Cancelling…</string>
+    <string name="settings_windows_cancel">Cancel installation</string>
     <string name="settings_cat_windows">Windows programs</string>
     <string name="settings_windows_title">Windows programs</string>
     <string name="settings_windows_text">Run programs and games made for Windows: Office, 7-Zip, older games. They run in Linux through Wine and box64.</string>

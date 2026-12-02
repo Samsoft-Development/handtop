@@ -74,6 +74,8 @@ object WindowsSetup {
         private set
 
     private val busy = AtomicBoolean(false)
+    /** The user cancelled the installation going on. */
+    private val cancelled = AtomicBoolean(false)
 
     /** A run (install or removal) is going on. */
     val isRunning get() = busy.get()
@@ -192,8 +194,31 @@ object WindowsSetup {
                 Formatter.formatShortFileSize(app, needed), Formatter.formatShortFileSize(app, free))), app)
             return
         }
+        cancelled.set(false)
         publish(State(steps.map { it to Status.PENDING }, running = true), app)
         Thread({ run(app, distro, steps) }, "WindowsSetup").start()
+    }
+
+    /** An installation (not a removal) is going on and can be cancelled. */
+    val canCancel get() = isRunning && !state.removing && !cancelled.get()
+
+    /**
+     * Stops the installation going on: a download at once (its part stays for the next try), a
+     * Wine step by ending Wine, the distribution's packages when they are in. Main thread.
+     */
+    fun cancel(context: Context) {
+        if (!canCancel || !cancelled.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        publish(state.copy(detail = app.getString(R.string.windows_cancelling)), app)
+        Thread({
+            val rootfs = LinuxEnv.rootfs(app)
+            if (WindowsPackage.packageVersion(rootfs) == null) return@Thread
+            try {
+                DistroCommands.run(app, File(rootfs, LOG.removePrefix("/")), "$BIN/wineserver -k") { _, _ -> }
+            } catch (e: Exception) {
+                Log.w(TAG, "ending Wine for the cancel failed", e)
+            }
+        }, "WindowsSetup-cancel").start()
     }
 
     /** Removes the package; the prefix (programs, their settings) too unless [keepPrograms]. */
@@ -232,6 +257,10 @@ object WindowsSetup {
 
         for ((index, step) in steps.withIndex()) {
             if (error != null) break
+            if (cancelled.get()) {
+                error = app.getString(R.string.windows_cancelled)
+                break
+            }
             statuses[index] = step to Status.RUNNING
             report(index, 0f, "", force = true)
             val result = try {
@@ -239,7 +268,7 @@ object WindowsSetup {
                 Status.DONE
             } catch (e: Exception) {
                 Log.e(TAG, "step $step failed", e)
-                error = e.message ?: e.javaClass.simpleName
+                error = if (cancelled.get()) app.getString(R.string.windows_cancelled) else e.message ?: e.javaClass.simpleName
                 Status.FAILED
             }
             statuses[index] = step to result
@@ -257,7 +286,7 @@ object WindowsSetup {
 
     private fun runStep(app: Context, rootfs: File, distro: Distro, step: Step, log: File, report: (Float, String) -> Unit) {
         when (step) {
-            Step.DOWNLOAD -> HttpDownload(WindowsPackage.URL, packageFile(app), WindowsPackage.SHA256, WindowsPackage.DOWNLOAD_BYTES)
+            Step.DOWNLOAD -> HttpDownload(WindowsPackage.URL, packageFile(app), WindowsPackage.SHA256, WindowsPackage.DOWNLOAD_BYTES) { cancelled.get() }
                 .run { done, total -> report(done.toFloat() / total, sizes(app, done, total)) }
             Step.UNPACK -> unpack(app, rootfs, report)
             Step.LIBRARIES -> installLibraries(app, distro, log, report)
@@ -316,13 +345,19 @@ object WindowsSetup {
         File(rootfs, REG).delete()
     }
 
+    /** How long one Wine step (wineboot, an installer) may take before it is ended. */
+    const val WINE_STEP_LIMIT_S = 1200
+
     /**
      * [command] (Wine commands), then waiting until Wine has ended, in the same shell. Each
      * command runs in its own proot, which kills whatever is left when it ends: wineserver
      * killed that way loses the registry it has not written yet (imports, installers' keys).
+     * After [WINE_STEP_LIMIT_S] seconds every Wine process is ended (an installer that never
+     * finishes), and the command fails instead of holding the setup forever.
      */
     fun wineCommand(command: String): String =
-        "( $command ); r=\$?; timeout 300 $BIN/wineserver -w; exit \$r"
+        "( sleep $WINE_STEP_LIMIT_S; $BIN/wineserver -k ) & w=\$!; " +
+            "( $command ); r=\$?; kill \$w 2>/dev/null; timeout 300 $BIN/wineserver -w; exit \$r"
 
     /**
      * Downloads [component]'s files into the distribution's /tmp (Linux commands read them
@@ -335,7 +370,7 @@ object WindowsSetup {
             val total = WindowsComponents.bytes(component).coerceAtLeast(1)
             var before = 0L
             for (download in WindowsComponents.downloads(component)) {
-                HttpDownload(download.url, File(dir, download.name), download.sha256, download.bytes).run { done, _ ->
+                HttpDownload(download.url, File(dir, download.name), download.sha256, download.bytes) { cancelled.get() }.run { done, _ ->
                     // Downloading is most of the time, installing the rest.
                     report(0.8f * (before + done) / total, sizes(app, before + done, total))
                 }

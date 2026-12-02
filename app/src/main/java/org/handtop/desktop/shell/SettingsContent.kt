@@ -157,6 +157,7 @@ class SettingsContent(
     private val windowsInstallButton = context.pushButton()
     private val windowsProgramsButton = context.pushButton()
     private val windowsRemoveButton = context.pushButton()
+    private val windowsCancelButton = context.pushButton()
     private val windowsDistroButton = context.pushButton()
     private val windowsStorageText = TextView(context)
     private val windowsStorageButton = context.pushButton()
@@ -337,6 +338,12 @@ class SettingsContent(
                 addView(windowsOptions)
                 windowsInstallButton.setOnClickListener { installWindows() }
                 addView(windowsInstallButton, wrap())
+                windowsCancelButton.setText(R.string.settings_windows_cancel)
+                windowsCancelButton.setOnClickListener {
+                    WindowsSetup.cancel(context)
+                    refreshWindows()
+                }
+                addView(windowsCancelButton, wrap())
                 windowsProgramsButton.setText(R.string.settings_windows_programs)
                 windowsProgramsButton.setOnClickListener { WindowsRun.builtin(context, "uninstaller") }
                 addView(windowsProgramsButton, wrap())
@@ -656,6 +663,7 @@ class SettingsContent(
         windowsProgramsButton.visibility = if (present) View.VISIBLE else View.GONE
         val unpacked = if (distro != null) WindowsPackage.packageVersion(LinuxEnv.rootfs(context)) else null
         windowsRemoveButton.visibility = if (windowsRemovable(page, unpacked)) View.VISIBLE else View.GONE
+        windowsCancelButton.visibility = if (page == WindowsPageState.INSTALLING && WindowsSetup.canCancel) View.VISIBLE else View.GONE
         windowsDistroButton.visibility = if (page == WindowsPageState.UNSUPPORTED) View.VISIBLE else View.GONE
         val storage = present && !LinuxEnv.hasStorageAccess(context)
         windowsStorageGroup?.visibility = if (storage) View.VISIBLE else View.GONE
