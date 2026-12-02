@@ -4,6 +4,8 @@ import org.handtop.desktop.windows.WindowsComponents.Component
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class WindowsComponentsTest {
 
@@ -74,5 +76,42 @@ class WindowsComponentsTest {
         assertEquals(Component.DOTNET, WindowsComponents.of(WindowsSetup.Step.DOTNET))
         assertEquals(Component.VCRUNTIME, WindowsComponents.of(WindowsSetup.Step.VCRUNTIME))
         assertEquals(null, WindowsComponents.of(WindowsSetup.Step.MENU))
+    }
+
+    @Test
+    fun installedPartsAreFoundInThePrefix() {
+        val rootfs = Files.createTempDirectory("rootfs").toFile()
+        try {
+            assertEquals(emptySet<Component>(), WindowsComponents.installed(rootfs))
+            File(rootfs, "root/.wine/drive_c/windows/Fonts").mkdirs()
+            File(rootfs, "root/.wine/drive_c/windows/Fonts/arial.ttf").writeText("font")
+            File(rootfs, "root/.wine/drive_c/windows/mono/mono-2.0").mkdirs()
+            assertEquals(setOf(Component.FONTS, Component.DOTNET), WindowsComponents.installed(rootfs))
+            // The Visual C++ runtimes register themselves (their MSI writes «Installed»=1).
+            File(rootfs, "root/.wine/system.reg").writeText(
+                "WINE REGISTRY Version 2\r\n\r\n" +
+                    "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64] 1796179202\r\n" +
+                    "#time=1dc63c9f0a2b5e0\r\n\"Bld\"=dword:00009ca5\r\n\"Installed\"=dword:00000001\r\n\r\n" +
+                    "[Software\\\\Wine] 1796179202\r\n",
+            )
+            assertEquals(Component.entries.toSet(), WindowsComponents.installed(rootfs))
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun vcRuntimeNotInstalledWithoutTheFlag() {
+        val rootfs = Files.createTempDirectory("rootfs").toFile()
+        try {
+            File(rootfs, "root/.wine").mkdirs()
+            File(rootfs, "root/.wine/system.reg").writeText(
+                "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64] 1\r\n\"Installed\"=dword:00000000\r\n\r\n" +
+                    "[Software\\\\Other] 1\r\n\"Installed\"=dword:00000001\r\n",
+            )
+            assertEquals(emptySet<Component>(), WindowsComponents.installed(rootfs))
+        } finally {
+            rootfs.deleteRecursively()
+        }
     }
 }

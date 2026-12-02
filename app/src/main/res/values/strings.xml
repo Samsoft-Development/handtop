@@ -93,6 +93,7 @@
     <string name="windows_cancelled">the installation was cancelled</string>
     <string name="windows_cancelling">Cancelling…</string>
     <string name="settings_windows_cancel">Cancel installation</string>
+    <string name="settings_windows_add">Add the ticked parts</string>
     <string name="settings_cat_windows">Windows programs</string>
     <string name="settings_windows_title">Windows programs</string>
     <string name="settings_windows_text">Run programs and games made for Windows: Office, 7-Zip, older games. They run in Linux through Wine and box64.</string>

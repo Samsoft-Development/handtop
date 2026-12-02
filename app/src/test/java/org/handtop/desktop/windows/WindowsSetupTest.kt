@@ -66,6 +66,15 @@ class WindowsSetupTest {
     }
 
     @Test
+    fun addingPartsRunsOnlyTheirSteps() {
+        // The package and the prefix are there: only the chosen parts, then the Start menu.
+        assertEquals(listOf(DOTNET, MENU), WindowsSetup.addSteps(Options(fonts = false, dotnet = true, vcRuntime = false)))
+        assertEquals(listOf(FONTS, VCRUNTIME, MENU), WindowsSetup.addSteps(Options(fonts = true, dotnet = false, vcRuntime = true)))
+        val vc = WindowsComponents.bytes(WindowsComponents.Component.VCRUNTIME)
+        assertEquals(vc + 4 * vc, WindowsSetup.addBytes(Options(fonts = false, dotnet = false, vcRuntime = true)))
+    }
+
+    @Test
     fun wineCommandsHaveATimeLimit() {
         // A Windows installer that never ends must not hold the setup forever: after the limit
         // every Wine process is ended, and the command fails.

@@ -1,5 +1,8 @@
 package org.handtop.desktop.windows
 
+import java.io.File
+import java.io.IOException
+
 /**
  * Optional parts of Windows programs support, each downloaded from its original publisher (with
  * the size shown and the user's consent: checkboxes in the settings page) and pinned by SHA-256:
@@ -56,6 +59,40 @@ object WindowsComponents {
     fun bytes(c: Component): Long = downloads(c).sumOf { it.bytes }
 
     fun of(step: WindowsSetup.Step): Component? = Component.entries.firstOrNull { it.step == step }
+
+    /** The 64-bit VC++ runtimes' key as system.reg writes it (backslashes doubled). */
+    private const val VC_KEY = "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64]"
+
+    /**
+     * The parts already in the prefix: the fonts and Wine Mono by their files, the VC++ runtimes
+     * by the «Installed» flag their installer registers.
+     */
+    fun installed(rootfs: File): Set<Component> {
+        val found = HashSet<Component>()
+        if (File(rootfs, FONTS_DIR.removePrefix("/") + "/arial.ttf").isFile) found += Component.FONTS
+        if (File(rootfs, "root/.wine/drive_c/windows/mono").isDirectory) found += Component.DOTNET
+        if (vcRuntimeRegistered(File(rootfs, "root/.wine/system.reg"))) found += Component.VCRUNTIME
+        return found
+    }
+
+    private fun vcRuntimeRegistered(systemReg: File): Boolean = try {
+        systemReg.isFile && systemReg.useLines { lines ->
+            var inKey = false
+            var installed = false
+            for (line in lines) {
+                if (line.startsWith("[")) {
+                    if (inKey) break
+                    inKey = line.startsWith(VC_KEY)
+                } else if (inKey && line.trim() == "\"Installed\"=dword:00000001") {
+                    installed = true
+                    break
+                }
+            }
+            installed
+        }
+    } catch (_: IOException) {
+        false
+    }
 
     /** The shell command that installs [c] from its files in [dir] (a path inside Linux). */
     fun installCommand(c: Component, dir: String): String = when (c) {

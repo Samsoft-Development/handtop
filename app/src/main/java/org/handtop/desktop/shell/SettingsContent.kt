@@ -154,6 +154,9 @@ class SettingsContent(
     private val windowsSizes = TextView(context)
     private val windowsOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var windowsChoice = DEFAULT_OPTIONS
+    /** Parts to add to an installed package (none ticked at first). */
+    private var windowsAddChoice = WindowsSetup.Options(fonts = false, dotnet = false, vcRuntime = false)
+    private val windowsAddButton = context.pushButton()
     private val windowsInstallButton = context.pushButton()
     private val windowsProgramsButton = context.pushButton()
     private val windowsRemoveButton = context.pushButton()
@@ -338,6 +341,13 @@ class SettingsContent(
                 addView(windowsOptions)
                 windowsInstallButton.setOnClickListener { installWindows() }
                 addView(windowsInstallButton, wrap())
+                windowsAddButton.setText(R.string.settings_windows_add)
+                windowsAddButton.setOnClickListener {
+                    WindowsSetup.addParts(context, windowsAddChoice)
+                    windowsAddChoice = WindowsSetup.Options(fonts = false, dotnet = false, vcRuntime = false)
+                    refreshWindows()
+                }
+                addView(windowsAddButton, wrap())
                 windowsCancelButton.setText(R.string.settings_windows_cancel)
                 windowsCancelButton.setOnClickListener {
                     WindowsSetup.cancel(context)
@@ -653,9 +663,16 @@ class SettingsContent(
         windowsStatus.visibility = if (windowsStatus.text.isNullOrEmpty()) View.GONE else View.VISIBLE
 
         val choosing = page == WindowsPageState.NOT_INSTALLED
-        windowsSizes.visibility = if (choosing) View.VISIBLE else View.GONE
-        windowsOptions.visibility = if (choosing) View.VISIBLE else View.GONE
-        if (choosing) renderWindowsChoice()
+        // Parts not in the installed package yet can be added on demand.
+        val missing = if (page == WindowsPageState.INSTALLED) {
+            WindowsComponents.Component.entries.toSet() - WindowsComponents.installed(LinuxEnv.rootfs(context))
+        } else emptySet()
+        val adding = missing.isNotEmpty()
+        windowsSizes.visibility = if (choosing || adding) View.VISIBLE else View.GONE
+        windowsOptions.visibility = if (choosing || adding) View.VISIBLE else View.GONE
+        if (choosing) renderWindowsChoice() else if (adding) renderWindowsAdd(missing)
+        windowsAddButton.visibility = if (adding) View.VISIBLE else View.GONE
+        windowsAddButton.isEnabled = WindowsSetup.addSteps(windowsAddChoice).size > 1 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning
         windowsInstallButton.visibility = if (choosing || page == WindowsPageState.UPDATE) View.VISIBLE else View.GONE
         windowsInstallButton.setText(if (page == WindowsPageState.UPDATE) R.string.settings_windows_update_button else R.string.settings_windows_install)
         windowsInstallButton.isEnabled = !LinuxInstaller.isRunning && !LinuxSetup.isRunning
@@ -675,8 +692,33 @@ class SettingsContent(
         val download = WindowsSetup.downloadBytes(windowsChoice)
         val taken = WindowsSetup.diskBytes(windowsChoice, prefixExists)
         windowsSizes.text = context.getString(R.string.settings_windows_sizes, size(download), size(taken))
+        renderWindowsChecks(windowsChoice, WindowsComponents.Component.entries.toSet()) {
+            windowsChoice = it
+            renderWindowsChoice()
+        }
+    }
+
+    /** The parts an installed package lacks, to add on demand (none ticked at first). */
+    private fun renderWindowsAdd(missing: Set<WindowsComponents.Component>) {
+        val parts = WindowsSetup.addSteps(windowsAddChoice).mapNotNull { WindowsComponents.of(it) }
+        windowsSizes.text = context.getString(R.string.settings_windows_sizes,
+            size(parts.sumOf { WindowsComponents.bytes(it) }), size(parts.sumOf { 4 * WindowsComponents.bytes(it) }))
+        renderWindowsChecks(windowsAddChoice, missing) {
+            windowsAddChoice = it
+            renderWindowsAdd(missing)
+            windowsAddButton.isEnabled = WindowsSetup.addSteps(it).size > 1
+        }
+    }
+
+    /** A checkbox for each part in [shown]; [changed] gets the new choice. */
+    private fun renderWindowsChecks(
+        choice: WindowsSetup.Options,
+        shown: Set<WindowsComponents.Component>,
+        changed: (WindowsSetup.Options) -> Unit,
+    ) {
         windowsOptions.removeAllViews()
-        fun check(text: Int, component: WindowsComponents.Component, on: Boolean, toggle: () -> Unit) {
+        fun check(text: Int, component: WindowsComponents.Component, on: Boolean, toggled: WindowsSetup.Options) {
+            if (component !in shown) return
             windowsOptions.addView(TextView(context).apply {
                 this.text = (if (on) "☑  " else "☐  ") + context.getString(text, size(WindowsComponents.bytes(component)))
                 textSize = 14f
@@ -684,21 +726,12 @@ class SettingsContent(
                 minHeight = dpi(36)
                 gravity = Gravity.CENTER_VERTICAL
                 background = context.selectableBackground()
-                setOnClickListener {
-                    toggle()
-                    renderWindowsChoice()
-                }
+                setOnClickListener { changed(toggled) }
             })
         }
-        check(R.string.settings_windows_fonts, WindowsComponents.Component.FONTS, windowsChoice.fonts) {
-            windowsChoice = windowsChoice.copy(fonts = !windowsChoice.fonts)
-        }
-        check(R.string.settings_windows_dotnet, WindowsComponents.Component.DOTNET, windowsChoice.dotnet) {
-            windowsChoice = windowsChoice.copy(dotnet = !windowsChoice.dotnet)
-        }
-        check(R.string.settings_windows_vcruntime, WindowsComponents.Component.VCRUNTIME, windowsChoice.vcRuntime) {
-            windowsChoice = windowsChoice.copy(vcRuntime = !windowsChoice.vcRuntime)
-        }
+        check(R.string.settings_windows_fonts, WindowsComponents.Component.FONTS, choice.fonts, choice.copy(fonts = !choice.fonts))
+        check(R.string.settings_windows_dotnet, WindowsComponents.Component.DOTNET, choice.dotnet, choice.copy(dotnet = !choice.dotnet))
+        check(R.string.settings_windows_vcruntime, WindowsComponents.Component.VCRUNTIME, choice.vcRuntime, choice.copy(vcRuntime = !choice.vcRuntime))
     }
 
     private fun installWindows() {

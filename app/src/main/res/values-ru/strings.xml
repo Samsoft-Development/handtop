@@ -90,6 +90,7 @@
     <string name="windows_cancelled">установка отменена</string>
     <string name="windows_cancelling">Отмена…</string>
     <string name="settings_windows_cancel">Отменить установку</string>
+    <string name="settings_windows_add">Добавить отмеченное</string>
     <string name="settings_cat_windows">Windows-программы</string>
     <string name="settings_windows_title">Windows-программы</string>
     <string name="settings_windows_text">Запуск программ и игр для Windows: Office, 7-Zip, старые игры. Они работают в Linux через Wine и box64.</string>

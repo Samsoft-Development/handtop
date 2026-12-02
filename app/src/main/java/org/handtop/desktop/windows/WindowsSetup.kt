@@ -135,6 +135,12 @@ object WindowsSetup {
 
     private fun components(options: Options) = steps(options).mapNotNull { WindowsComponents.of(it) }
 
+    /** Adding parts to an installed package: only theirs, then the Start menu. */
+    fun addSteps(options: Options): List<Step> = steps(options).filter { WindowsComponents.of(it) != null } + Step.MENU
+
+    /** What adding the parts downloads and takes on disk (about four times their download). */
+    fun addBytes(options: Options): Long = components(options).sumOf { 5 * WindowsComponents.bytes(it) }
+
     fun title(context: Context, step: Step): String = when (step) {
         Step.DOWNLOAD -> context.getString(R.string.windows_step_download, Formatter.formatShortFileSize(context, WindowsPackage.DOWNLOAD_BYTES))
         Step.UNPACK -> context.getString(R.string.windows_step_unpack)
@@ -175,18 +181,35 @@ object WindowsSetup {
     var lastOptions = DEFAULT_OPTIONS
         private set
 
+    /** The last run added parts to an installed package (a retry does the same). */
+    @Volatile
+    private var lastAdd = false
+
     /** Installs or updates; no-op while a run is going on or without a fitting distribution. */
     fun install(context: Context, options: Options) {
         val app = context.applicationContext
+        val prefixExists = File(LinuxEnv.rootfs(app), "${WindowsPrefix.DIR}/system.reg").isFile
+        start(app, options, add = false, steps(options), downloadBytes(options) + diskBytes(options, prefixExists))
+    }
+
+    /** Adds the parts chosen in [options] to the installed package: only their steps. */
+    fun addParts(context: Context, options: Options) {
+        val app = context.applicationContext
+        if (WindowsPackage.installedVersion(LinuxEnv.rootfs(app)) == null) return
+        start(app, options, add = true, addSteps(options), addBytes(options))
+    }
+
+    /** The last run again (the «Try again» button). */
+    fun retry(context: Context) = if (lastAdd) addParts(context, lastOptions) else install(context, lastOptions)
+
+    private fun start(app: Context, options: Options, add: Boolean, steps: List<Step>, needed: Long) {
         lastOptions = options
+        lastAdd = add
         val distro = LinuxEnv.installedDistro(app)
         if (!WindowsPackage.supports(distro) || distro == null) return
         // Linux being installed, replaced or set up: its system is not ready for this.
         if (LinuxInstaller.isRunning || LinuxSetup.isRunning) return
         if (!busy.compareAndSet(false, true)) return
-        val steps = steps(options)
-        val prefixExists = File(LinuxEnv.rootfs(app), "${WindowsPrefix.DIR}/system.reg").isFile
-        val needed = downloadBytes(options) + diskBytes(options, prefixExists)
         val free = app.filesDir.usableSpace
         if (!hasRoom(free, needed)) {
             busy.set(false)

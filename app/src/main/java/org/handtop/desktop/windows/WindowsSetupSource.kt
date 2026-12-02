@@ -32,5 +32,5 @@ object WindowsSetupSource : SetupProgressView.Source {
     }
 
     override fun canRetry() = !LinuxInstaller.isRunning && !WindowsSetup.isRunning
-    override fun retry(context: Context) = WindowsSetup.install(context, WindowsSetup.lastOptions)
+    override fun retry(context: Context) = WindowsSetup.retry(context)
 }
