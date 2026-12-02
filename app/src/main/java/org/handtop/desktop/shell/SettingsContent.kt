@@ -58,6 +58,7 @@ import org.handtop.desktop.windows.WindowsComponents
 import org.handtop.desktop.windows.WindowsMenu
 import org.handtop.desktop.windows.WindowsPackage
 import org.handtop.desktop.windows.WindowsPageState
+import org.handtop.desktop.windows.WindowsPrefix
 import org.handtop.desktop.windows.WindowsRun
 import org.handtop.desktop.windows.WindowsSetup
 import org.handtop.desktop.windows.WindowsSetupSource
@@ -698,10 +699,15 @@ class SettingsContent(
     }
 
     private fun confirmWindowsRemove() {
+        // Windows folders that are real folders on drive C: (no phone access, or they had files
+        // before the links): «Remove everything» deletes them, so the dialog names them.
+        val inside = if (LinuxEnv.isInstalled(context)) WindowsPrefix.foldersWithFiles(LinuxEnv.rootfs(context)) else emptyList()
+        val message = context.getString(R.string.settings_windows_remove_text) +
+            if (inside.isEmpty()) "" else "\n\n" + context.getString(R.string.settings_windows_remove_files, inside.joinToString(", "))
         showDialog(
             context.dialogBuilder()
                 .setTitle(R.string.settings_windows_remove_title)
-                .setMessage(R.string.settings_windows_remove_text)
+                .setMessage(message)
                 .setPositiveButton(R.string.settings_windows_remove_all) { _, _ -> WindowsSetup.uninstall(context, keepPrograms = false) }
                 .setNeutralButton(R.string.settings_windows_keep) { _, _ -> WindowsSetup.uninstall(context, keepPrograms = true) }
                 .setNegativeButton(android.R.string.cancel, null),

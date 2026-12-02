@@ -99,7 +99,8 @@
     <string name="settings_windows_programs">Установка и удаление программ</string>
     <string name="settings_windows_remove">Удалить…</string>
     <string name="settings_windows_remove_title">Удалить поддержку Windows-программ?</string>
-    <string name="settings_windows_remove_text">Установленные Windows-программы и их настройки (диск C:) можно оставить, чтобы потом поставить поддержку снова. Ваши документы лежат в папках телефона, их удаление не трогает.</string>
+    <string name="settings_windows_remove_text">Установленные Windows-программы и их настройки (диск C:) можно оставить, чтобы потом поставить поддержку снова. То, что лежит в папках телефона, удаление не трогает.</string>
+    <string name="settings_windows_remove_files">Эти папки лежат на диске C:, и в них есть файлы: %1$s. «Удалить всё» удалит и их — сначала скопируйте нужное в телефон.</string>
     <string name="settings_windows_keep">Оставить программы</string>
     <string name="settings_windows_remove_all">Удалить всё</string>
     <string name="settings_windows_update">Доступно обновление (≈ %1$s).</string>

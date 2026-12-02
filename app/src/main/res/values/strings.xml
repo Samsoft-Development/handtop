@@ -102,7 +102,8 @@
     <string name="settings_windows_programs">Install and remove programs</string>
     <string name="settings_windows_remove">Remove…</string>
     <string name="settings_windows_remove_title">Remove Windows programs support?</string>
-    <string name="settings_windows_remove_text">The Windows programs you installed and their settings (drive C:) can stay, for a later reinstall. Your documents are in the phone\'s folders and are not touched.</string>
+    <string name="settings_windows_remove_text">The Windows programs you installed and their settings (drive C:) can stay, for a later reinstall. What is in the phone\'s folders is not touched.</string>
+    <string name="settings_windows_remove_files">These folders are inside drive C: and have files in them: %1$s. «Remove everything» deletes them too; copy what you need to the phone first.</string>
     <string name="settings_windows_keep">Keep programs</string>
     <string name="settings_windows_remove_all">Remove everything</string>
     <string name="settings_windows_update">An update is available (about %1$s).</string>

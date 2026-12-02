@@ -68,6 +68,29 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun foldersWithFilesInsideDriveCAreFound() {
+        // «Remove everything» deletes drive C:. Folders that are links to the phone are safe;
+        // real folders with the user's files in them are not, and the dialog must name them.
+        File(users, "Documents/letters").mkdirs()
+        File(users, "Documents/letters/letter.txt").writeText("mine")
+        File(users, "Desktop").mkdirs()
+        File(users, "Desktop/Notepad++.lnk").writeText("shortcut")
+        File(users, "Desktop/desktop.ini").writeText("")
+        File(users, "Music").mkdirs()
+        val phoneDownloads = File(rootfs, "sdcard/Download").apply { mkdirs() }
+        File(phoneDownloads, "setup.exe").writeText("phone file")
+        Files.createSymbolicLink(File(users, "Downloads").toPath(), phoneDownloads.toPath())
+        File(users, "Pictures").mkdirs()
+        File(users, "Pictures/photo.jpg").writeText("jpg")
+        assertEquals(listOf("Documents", "Pictures"), WindowsPrefix.foldersWithFiles(rootfs))
+    }
+
+    @Test
+    fun noPrefixNoFolders() {
+        assertEquals(emptyList<String>(), WindowsPrefix.foldersWithFiles(rootfs))
+    }
+
+    @Test
     fun linksRepointOldLinks() {
         users.mkdirs()
         Files.createSymbolicLink(File(users, "Music").toPath(), File("/root").toPath())

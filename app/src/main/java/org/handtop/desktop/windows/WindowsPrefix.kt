@@ -51,6 +51,29 @@ object WindowsPrefix {
     private const val UNIX_ROOT_NAMESPACE =
         "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\Namespace\\{9D20AAE8-0625-44B0-9CA7-71889C2254D9}"
 
+    /**
+     * The user's Windows folders (Desktop and those of [FOLDERS]) that are real folders inside
+     * drive C: with files in them, in that order: «Remove everything» would delete them. Links
+     * to the phone's folders are not followed; shortcuts (`.lnk`) and `desktop.ini` do not count.
+     */
+    fun foldersWithFiles(rootfs: File): List<String> =
+        (listOf("Desktop") + FOLDERS.map { it.first }).filter { name ->
+            val path = File(rootfs, "$USER_DIR/$name").toPath()
+            if (Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return@filter false
+            try {
+                Files.walk(path).use { files ->
+                    files.anyMatch { f ->
+                        val file = f.fileName.toString().lowercase()
+                        Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS) && !file.endsWith(".lnk") && file != "desktop.ini"
+                    }
+                }
+            } catch (_: IOException) {
+                true // unreadable: assume it holds something
+            } catch (_: java.io.UncheckedIOException) {
+                true
+            }
+        }
+
     /** The Windows folders to point at phone folders that exist (names as in [phoneDirs]). */
     fun folderLinks(phoneDirs: Set<String>): Map<String, String> =
         FOLDERS.filter { it.second in phoneDirs }.toMap()
