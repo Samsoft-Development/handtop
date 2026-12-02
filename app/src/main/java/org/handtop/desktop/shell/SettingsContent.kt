@@ -447,7 +447,11 @@ class SettingsContent(
         pageScroll.scrollTo(0, 0)
         pageTitle.setText(category.title)
         // Programs installed or removed meanwhile show in Start without a reinstall.
-        if (category == SettingsCategory.WINDOWS && WindowsPackage.isInstalled(context) && !WindowsSetup.isRunning) WindowsMenu.syncLater(context)
+        if (category == SettingsCategory.WINDOWS) {
+            // What is in the prefix may have changed since (parts, programs).
+            refreshWindows()
+            if (WindowsPackage.isInstalled(context) && !WindowsSetup.isRunning) WindowsMenu.syncLater(context)
+        }
         categoryRows.forEach { (c, row) -> styleRow(row, c == category) }
         pageOpen = true
         arrange()
@@ -701,8 +705,9 @@ class SettingsContent(
     /** The parts an installed package lacks, to add on demand (none ticked at first). */
     private fun renderWindowsAdd(missing: Set<WindowsComponents.Component>) {
         val parts = WindowsSetup.addSteps(windowsAddChoice).mapNotNull { WindowsComponents.of(it) }
-        windowsSizes.text = context.getString(R.string.settings_windows_sizes,
-            size(parts.sumOf { WindowsComponents.bytes(it) }), size(parts.sumOf { 4 * WindowsComponents.bytes(it) }))
+        windowsSizes.text = if (parts.isEmpty()) context.getString(R.string.settings_windows_add_hint)
+            else context.getString(R.string.settings_windows_sizes,
+                size(parts.sumOf { WindowsComponents.bytes(it) }), size(parts.sumOf { 4 * WindowsComponents.bytes(it) }))
         renderWindowsChecks(windowsAddChoice, missing) {
             windowsAddChoice = it
             renderWindowsAdd(missing)
