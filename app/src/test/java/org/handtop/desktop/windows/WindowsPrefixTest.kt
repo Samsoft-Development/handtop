@@ -34,6 +34,16 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun linuxRootFolderIsNotOnTheDesktop() {
+        // Wine's shell also shows the Linux root as a «/» folder next to My Computer, for 64- and
+        // 32-bit programs: HandTop deletes both namespace entries.
+        val reg = WindowsPrefix.registry()
+        val namespace = "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\Namespace\\{9D20AAE8-0625-44B0-9CA7-71889C2254D9}]"
+        assertTrue(reg, "[-HKEY_LOCAL_MACHINE\\Software\\$namespace" in reg)
+        assertTrue(reg, "[-HKEY_LOCAL_MACHINE\\Software\\Wow6432Node\\$namespace" in reg)
+    }
+
+    @Test
     fun phoneFoldersMapToWindowsFolders() {
         assertEquals(
             mapOf("Documents" to "Documents", "Downloads" to "Download", "Music" to "Music", "Pictures" to "Pictures", "Videos" to "Movies"),

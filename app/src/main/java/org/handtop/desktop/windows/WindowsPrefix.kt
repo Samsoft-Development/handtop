@@ -40,7 +40,16 @@ object WindowsPrefix {
         "[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer]",
         "\"NoDrives\"=dword:02000000",
         "",
+        // Wine's shell also offers the Linux root as a «/» folder on the Desktop (64- and 32-bit
+        // views). wineboot puts it back on every prefix update, and HandTop removes it again.
+        "[-HKEY_LOCAL_MACHINE\\Software\\$UNIX_ROOT_NAMESPACE]",
+        "",
+        "[-HKEY_LOCAL_MACHINE\\Software\\Wow6432Node\\$UNIX_ROOT_NAMESPACE]",
+        "",
     ).joinToString("\r\n")
+
+    private const val UNIX_ROOT_NAMESPACE =
+        "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\Namespace\\{9D20AAE8-0625-44B0-9CA7-71889C2254D9}"
 
     /** The Windows folders to point at phone folders that exist (names as in [phoneDirs]). */
     fun folderLinks(phoneDirs: Set<String>): Map<String, String> =
