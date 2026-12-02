@@ -748,7 +748,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         showDialog(
             dialogBuilder()
                 .setTitle(R.string.settings_windows_title)
-                .setMessage(getString(R.string.windows_offer_text, Formatter.formatShortFileSize(this, WindowsPackage.DOWNLOAD_BYTES)))
+                .setMessage(getString(R.string.windows_offer_text,
+                    Formatter.formatShortFileSize(this, WindowsSetup.downloadBytes(DEFAULT_OPTIONS)),
+                    Formatter.formatShortFileSize(this, WindowsSetup.diskBytes(DEFAULT_OPTIONS, prefixExists = false))))
                 .setPositiveButton(R.string.settings_windows_install) { _, _ ->
                     WindowsSetup.install(this, DEFAULT_OPTIONS)
                     openSettings(category = SettingsCategory.WINDOWS)

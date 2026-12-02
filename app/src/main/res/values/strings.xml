@@ -118,11 +118,11 @@
     <string name="windows_setup_ready">✓ Windows programs are ready</string>
     <string name="windows_setup_text">HandTop downloads box64 and Wine and sets up a Windows computer inside Linux.</string>
     <string name="windows_setup_failed">Windows programs support was not set up: %1$s. The output is in %2$s (in Linux).</string>
-    <string name="linux_setup_windows">Also Windows programs (about %1$s)</string>
+    <string name="linux_setup_windows">Also Windows programs (about %1$s to download with Microsoft fonts, %2$s on the phone)</string>
     <string name="linux_setup_windows_lost">Windows programs and their settings are removed together with this Linux.</string>
     <string name="files_run_windows">Run</string>
     <string name="files_unpack_disc">Unpack disc image</string>
-    <string name="windows_offer_text">To run programs made for Windows, install Windows programs support (about %1$s to download).</string>
+    <string name="windows_offer_text">To run programs made for Windows, install Windows programs support: about %1$s to download (Microsoft fonts included) and %2$s on the phone.</string>
     <string name="windows_unpack_ask">Unpack the disc image into the folder «%1$s» next to it?</string>
     <string name="windows_unpack_button">Unpack</string>
     <string name="windows_unpacking">Unpacking %1$s…</string>

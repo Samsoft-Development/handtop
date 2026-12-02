@@ -27,6 +27,7 @@ import org.handtop.desktop.ui.dpi
 import org.handtop.desktop.wm.WindowContent
 import org.handtop.desktop.wm.WindowHost
 import org.handtop.desktop.windows.WindowsPackage
+import org.handtop.desktop.windows.DEFAULT_OPTIONS
 import org.handtop.desktop.windows.WindowsSetup
 
 /**
@@ -198,7 +199,8 @@ class LinuxSetupContent(
         val offerWindows = !running && WindowsPackage.supports(selectedDistro()) && !WindowsPackage.isInstalled(context)
         windowsCheck.visibility = if (offerWindows) View.VISIBLE else View.GONE
         windowsCheck.text = (if (WindowsSetup.installsAfterLinux(context)) "☑  " else "☐  ") +
-            context.getString(R.string.linux_setup_windows, size(WindowsPackage.DOWNLOAD_BYTES))
+            context.getString(R.string.linux_setup_windows, size(WindowsSetup.downloadBytes(DEFAULT_OPTIONS)),
+                size(WindowsSetup.diskBytes(DEFAULT_OPTIONS, prefixExists = false)))
 
         progress.visibility = if (running) View.VISIBLE else View.GONE
         progress.isIndeterminate = state.total <= 0
