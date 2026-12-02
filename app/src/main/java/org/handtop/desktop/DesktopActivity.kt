@@ -772,7 +772,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                     val app = applicationContext
                     Thread({
                         val log = File(LinuxEnv.rootfs(app), "tmp/handtop-windows-run.log")
-                        val code = DistroCommands.run(app, log, "mkdir -p ${quote(targetPath)} && bsdtar -xf ${quote(isoPath)} -C ${quote(targetPath)}") { _, _ -> }
+                        val code = try {
+                            DistroCommands.run(app, log, "mkdir -p ${quote(targetPath)} && bsdtar -xf ${quote(isoPath)} -C ${quote(targetPath)}") { _, _ -> }
+                        } catch (e: Exception) {
+                            Log.w("HandTop", "unpacking ${iso.name} failed", e)
+                            -1
+                        }
                         runOnUiThread { discUnpacked(target, code) }
                     }, "windows-unpack").start()
                 }

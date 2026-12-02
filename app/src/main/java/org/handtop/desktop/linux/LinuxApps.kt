@@ -228,7 +228,12 @@ object LinuxApps {
                 running -= process
                 SessionService.update(appContext)
             }
-            onExit?.invoke()
+            // A failure here (a menu sync that cannot write) must not end HandTop.
+            try {
+                onExit?.invoke()
+            } catch (e: Exception) {
+                Log.w(TAG, "after ${app.id} ended", e)
+            }
         }, "linux-app-${app.id}").start()
     }
 
