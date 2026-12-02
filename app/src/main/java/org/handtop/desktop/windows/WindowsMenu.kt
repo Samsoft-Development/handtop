@@ -93,6 +93,8 @@ object WindowsMenu {
         val rootfs = LinuxEnv.rootfs(context)
         // The setup's last step runs it before the package counts as installed.
         if (WindowsPackage.packageVersion(rootfs) == null) return false
+        // Phone access granted (or taken) since the setup: drive D: and the folder links follow.
+        if (File(rootfs, "${WindowsPrefix.DIR}/system.reg").isFile) WindowsPrefix.applyPhone(rootfs, WindowsSetup.phoneFoldersIfAllowed(context))
         val wanted = LinkedHashMap<String, String>()
         val shortcuts = shortcuts(rootfs)
         val icons = HashMap<String, String?>()

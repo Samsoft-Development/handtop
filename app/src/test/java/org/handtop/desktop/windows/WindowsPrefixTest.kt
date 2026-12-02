@@ -99,6 +99,17 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun phoneAccessGrantedLaterLinksTheFolders() {
+        // wineboot made the folders while HandTop could not read the phone; access comes later.
+        File(users, "Documents").mkdirs()
+        WindowsPrefix.applyPhone(rootfs, phoneDirs = null)
+        assertFalse(Files.isSymbolicLink(File(users, "Documents").toPath()))
+        WindowsPrefix.applyPhone(rootfs, phoneDirs = setOf("Documents", "Download"))
+        assertEquals("/sdcard/Documents", Files.readSymbolicLink(File(users, "Documents").toPath()).toString().replace("\\", "/"))
+        assertEquals("/sdcard/Download", Files.readSymbolicLink(File(users, "Downloads").toPath()).toString().replace("\\", "/"))
+    }
+
+    @Test
     fun phoneDriveFollowsAccess() {
         // "d:" is not a valid file name on a Windows build machine (fine on Android and Linux).
         assumeFalse(System.getProperty("os.name").startsWith("Windows"))

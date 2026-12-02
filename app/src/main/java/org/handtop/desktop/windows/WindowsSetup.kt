@@ -296,9 +296,7 @@ object WindowsSetup {
         File(rootfs, REG).writeText(WindowsPrefix.registry())
         val code = DistroCommands.run(app, log, wineCommand("$BIN/wine wineboot $boot && $BIN/wine regedit /S /$REG")) { _, line -> guess(line) }
         if (code != 0) throw IOException(app.getString(R.string.windows_error_code, code))
-        val phone = LinuxEnv.hasStorageAccess(app)
-        WindowsPrefix.applyDrives(rootfs, phone)
-        if (phone) WindowsPrefix.applyLinks(rootfs, WindowsPrefix.folderLinks(phoneFolders()))
+        WindowsPrefix.applyPhone(rootfs, phoneFoldersIfAllowed(app))
         File(rootfs, REG).delete()
     }
 
@@ -334,6 +332,10 @@ object WindowsSetup {
             FileTrees.delete(dir)
         }
     }
+
+    /** The phone's standard folders that exist, or null while HandTop may not read the phone. */
+    fun phoneFoldersIfAllowed(context: Context): Set<String>? =
+        if (LinuxEnv.hasStorageAccess(context)) phoneFolders() else null
 
     /** Which of the phone's standard folders exist (by name, nothing else is read). */
     private fun phoneFolders(): Set<String> {

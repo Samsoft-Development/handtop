@@ -105,11 +105,23 @@ object WindowsPrefix {
     fun applyDrives(rootfs: File, phone: Boolean) {
         val devices = File(rootfs, "$DIR/dosdevices")
         devices.mkdirs()
-        val d = File(devices, "d:").toPath()
         try {
+            val d = File(devices, "d:").toPath()
             if (Files.exists(d, LinkOption.NOFOLLOW_LINKS)) Files.delete(d)
             if (phone) Files.createSymbolicLink(d, Paths.get(PHONE))
         } catch (_: IOException) {
+        } catch (_: java.nio.file.InvalidPathException) {
+            // "d:" is not a file name everywhere (a Windows build machine); Android takes it.
         }
+    }
+
+    /**
+     * Drive D: and the folder links for the phone access HandTop has now: [phoneDirs] are the
+     * phone's standard folders that exist, null without access. Cheap and safe to repeat, so
+     * access granted (or taken) after the setup shows at the next menu sync.
+     */
+    fun applyPhone(rootfs: File, phoneDirs: Set<String>?) {
+        applyDrives(rootfs, phoneDirs != null)
+        if (phoneDirs != null) applyLinks(rootfs, folderLinks(phoneDirs))
     }
 }
