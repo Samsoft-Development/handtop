@@ -60,12 +60,17 @@ object WindowsComponents {
 
     fun of(step: WindowsSetup.Step): Component? = Component.entries.firstOrNull { it.step == step }
 
-    /** The 64-bit VC++ runtimes' key as system.reg writes it (backslashes doubled). */
-    private const val VC_KEY = "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64]"
+    /**
+     * The start of the «Programs and Features» name Microsoft's VC++ installer registers, as in
+     * «Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37029» (older ones: «2015-2022»).
+     */
+    private const val VC_NAME = "\"DisplayName\"=\"Microsoft Visual C++ "
+    private const val VC_X64 = "Redistributable (x64)"
 
     /**
      * The parts already in the prefix: the fonts and Wine Mono by their files, the VC++ runtimes
-     * by the «Installed» flag their installer registers.
+     * by the entry their installer adds to «Programs and Features». Not by the runtimes' own
+     * «Installed» flag: Wine's wine.inf sets it in every new prefix for Wine's builtin DLLs.
      */
     fun installed(rootfs: File): Set<Component> {
         val found = HashSet<Component>()
@@ -76,20 +81,7 @@ object WindowsComponents {
     }
 
     private fun vcRuntimeRegistered(systemReg: File): Boolean = try {
-        systemReg.isFile && systemReg.useLines { lines ->
-            var inKey = false
-            var installed = false
-            for (line in lines) {
-                if (line.startsWith("[")) {
-                    if (inKey) break
-                    inKey = line.startsWith(VC_KEY)
-                } else if (inKey && line.trim() == "\"Installed\"=dword:00000001") {
-                    installed = true
-                    break
-                }
-            }
-            installed
-        }
+        systemReg.isFile && systemReg.useLines { lines -> lines.any { it.startsWith(VC_NAME) && VC_X64 in it } }
     } catch (_: IOException) {
         false
     }
