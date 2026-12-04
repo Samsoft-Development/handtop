@@ -87,12 +87,13 @@ class WindowsComponentsTest {
             File(rootfs, "root/.wine/drive_c/windows/Fonts/arial.ttf").writeText("font")
             File(rootfs, "root/.wine/drive_c/windows/mono/mono-2.0").mkdirs()
             assertEquals(setOf(Component.FONTS, Component.DOTNET), WindowsComponents.installed(rootfs))
-            // The Visual C++ runtimes register themselves (their MSI writes «Installed»=1).
+            // Microsoft's Visual C++ installer adds itself to «Programs and Features».
             File(rootfs, "root/.wine/system.reg").writeText(
-                "WINE REGISTRY Version 2\r\n\r\n" +
-                    "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64] 1796179202\r\n" +
-                    "#time=1dc63c9f0a2b5e0\r\n\"Bld\"=dword:00009ca5\r\n\"Installed\"=dword:00000001\r\n\r\n" +
-                    "[Software\\\\Wine] 1796179202\r\n",
+                WINE_OWN_VC_KEYS +
+                    "[Software\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\{0b5169de-3ba1-4a2f-b1a9-0d8f3a4b2c11}] 1796179300\r\n" +
+                    "#time=1dc63c9f0a2b5e0\r\n" +
+                    "\"DisplayName\"=\"Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37029\"\r\n" +
+                    "\"DisplayVersion\"=\"14.52.37029.0\"\r\n\r\n",
             )
             assertEquals(Component.entries.toSet(), WindowsComponents.installed(rootfs))
         } finally {
@@ -101,17 +102,44 @@ class WindowsComponentsTest {
     }
 
     @Test
-    fun vcRuntimeNotInstalledWithoutTheFlag() {
+    fun winesOwnVcRuntimeKeysAreNotMicrosoftsRuntimes() {
+        // Every new prefix has them: Wine's wine.inf registers its builtin DLLs as VC++ 14.42.
+        val rootfs = Files.createTempDirectory("rootfs").toFile()
+        try {
+            File(rootfs, "root/.wine").mkdirs()
+            File(rootfs, "root/.wine/system.reg").writeText(WINE_OWN_VC_KEYS)
+            assertEquals(emptySet<Component>(), WindowsComponents.installed(rootfs))
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun vcRuntimeNotInstalledWithOnlyThe32BitRuntimes() {
         val rootfs = Files.createTempDirectory("rootfs").toFile()
         try {
             File(rootfs, "root/.wine").mkdirs()
             File(rootfs, "root/.wine/system.reg").writeText(
-                "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64] 1\r\n\"Installed\"=dword:00000000\r\n\r\n" +
-                    "[Software\\\\Other] 1\r\n\"Installed\"=dword:00000001\r\n",
+                "[Software\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\{1}] 1\r\n" +
+                    "\"DisplayName\"=\"Microsoft Visual C++ v14 Redistributable (x86) - 14.52.37029\"\r\n\r\n" +
+                    "[Software\\\\Other] 1\r\n\"DisplayName\"=\"Visual C++ (x64) notes\"\r\n",
             )
             assertEquals(emptySet<Component>(), WindowsComponents.installed(rootfs))
         } finally {
             rootfs.deleteRecursively()
         }
+    }
+
+    private companion object {
+        /** What a fresh prefix's system.reg holds from Wine 11.0's wine.inf ([VCRuntime.ntamd64] and .ntx86). */
+        const val WINE_OWN_VC_KEYS =
+            "WINE REGISTRY Version 2\r\n\r\n" +
+                "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64] 1796424978\r\n" +
+                "#time=1dd8442ac193b0e\r\n\"Bld\"=dword:00008681\r\n\"Installed\"=dword:00000001\r\n" +
+                "\"Major\"=dword:0000000e\r\n\"Minor\"=dword:0000002a\r\n\"Rbld\"=dword:00000000\r\n" +
+                "\"Version\"=\"14.42.34433.0\"\r\n\r\n" +
+                "[Software\\\\Wow6432Node\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x86] 1796425007\r\n" +
+                "#time=1dd8442bd875506\r\n\"Bld\"=dword:00008681\r\n\"Installed\"=dword:00000001\r\n" +
+                "\"Version\"=\"14.42.34433.0\"\r\n\r\n"
     }
 }
