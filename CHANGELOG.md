@@ -5,6 +5,14 @@ dates of the earlier ones are when they were finished.
 
 ## Unreleased
 
+### Important: a new package name
+
+HandTop's package name is now `am.samsoft.handtop`, after the SamSoft site, samsoft.am; it was
+`org.handtop.desktop`. Android treats this version as a different app, so it does not update
+0.4.1 and earlier: install it next to the old HandTop, set up Linux in it again and grant it
+notification access again. Then remove the old HandTop; removing it deletes its Linux and its
+settings.
+
 ### Changes
 
 - **Windows programs** (Settings → Windows programs) on Debian, Ubuntu and Fedora:

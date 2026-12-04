@@ -20,7 +20,7 @@
 
 #define MAX_FDS 28
 
-#define JNI(name) Java_org_handtop_desktop_wayland_Native_##name
+#define JNI(name) Java_am_samsoft_handtop_wayland_Native_##name
 
 JNIEXPORT jint JNICALL JNI(listenUnix)(JNIEnv *env, jclass cls, jstring jpath)
 {
