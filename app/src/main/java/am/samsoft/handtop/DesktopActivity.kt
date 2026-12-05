@@ -28,6 +28,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -120,6 +121,7 @@ import am.samsoft.handtop.wm.WindowContent
 class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     private lateinit var root: FrameLayout
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateLinuxKeys() }
     private lateinit var column: LinearLayout
     private lateinit var area: DesktopArea
     private lateinit var taskbar: Taskbar
@@ -281,7 +283,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
         root = FrameLayout(this).apply { addView(column) }
         // The keyboard follows the focus: so does the key row (a search field over a Linux window).
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> updateLinuxKeys() }
+        // Only while the desktop is in the window: a re-creation (theme, scale) hands the window
+        // to the new activity, and a listener left there kept every old desktop in memory.
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+            override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+        })
         setContentView(root)
         touchpad = Touchpad(root) { x, y -> taskbar.isKeyboardButtonAt(x, y) }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> touchpad.resize() }
