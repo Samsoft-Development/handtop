@@ -45,6 +45,7 @@ import am.samsoft.handtop.ui.dpi
 import am.samsoft.handtop.ui.roundedRect
 import am.samsoft.handtop.ui.selectableBackground
 import am.samsoft.handtop.ui.showPopupMenu
+import am.samsoft.handtop.windows.WindowsMenu
 import java.util.Locale
 
 /**
@@ -202,6 +203,7 @@ class Launchpad(
         if (apps.isEmpty()) showMessage(context.getString(R.string.apps_loading)) else render()
         val app = context.applicationContext
         Thread({
+            WindowsMenu.syncBeforeListing(app) // programs installed from the terminal, say
             val found = LinuxApps.scan(app)
             found.forEach { LinuxApps.icon(it, iconPx) } // decoded here, not on the main thread
             main.post {
