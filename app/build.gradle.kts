@@ -11,14 +11,14 @@ val releaseSigning = rootProject.file("keystore.properties").takeIf { it.isFile 
 }
 
 android {
-    namespace = "org.handtop.desktop"
+    namespace = "am.samsoft.handtop"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt())
     }
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "org.handtop.desktop"
+        applicationId = "am.samsoft.handtop"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 7
