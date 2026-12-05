@@ -76,4 +76,28 @@ class WindowsMenuTest {
         assertTrue(File(apps, "mousepad.desktop").exists())
         assertEquals("[Desktop Entry]\nName=New\n", File(apps, "handtop-windows-new.desktop").readText())
     }
+
+    @Test
+    fun fingerprintChangesWhenAProgramIsInstalledAnyWay() {
+        File(rootfs, "root/.wine").mkdirs()
+        val reg = File(rootfs, "root/.wine/system.reg")
+        reg.writeText("WINE REGISTRY Version 2\n")
+        reg.setLastModified(1_000_000L)
+        copyFixture("Notepad++.lnk", File(programs, "Notepad++.lnk"))
+        val before = WindowsMenu.fingerprint(rootfs)
+        assertEquals(before, WindowsMenu.fingerprint(rootfs))
+
+        // Other files in the menu folders do not count.
+        File(programs, "desktop.ini").writeText("[.ShellClassInfo]\n")
+        assertEquals(before, WindowsMenu.fingerprint(rootfs))
+
+        // An installer run from the terminal adds its shortcut into a subfolder.
+        copyFixture("7-Zip File Manager.lnk", File(programs, "7-Zip/7-Zip File Manager.lnk"))
+        val withShortcut = WindowsMenu.fingerprint(rootfs)
+        assertTrue(withShortcut != before)
+
+        // Its file types land in the registry when Wine saves it.
+        reg.setLastModified(2_000_000L)
+        assertTrue(WindowsMenu.fingerprint(rootfs) != withShortcut)
+    }
 }

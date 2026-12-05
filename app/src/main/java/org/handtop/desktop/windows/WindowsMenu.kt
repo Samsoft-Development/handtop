@@ -85,14 +85,59 @@ object WindowsMenu {
         return changed
     }
 
+    /** What the Start menu folders and the registry looked like at the last [sync] ([fingerprint]). */
+    @Volatile
+    private var lastSeen: String? = null
+
+    /**
+     * The prefix's Start menu shortcuts and registry files with their sizes and times. It changes
+     * when a program is installed or removed, however its installer was started.
+     */
+    fun fingerprint(rootfs: File): String = buildString {
+        for (dir in MENU_DIRS) {
+            val root = File(rootfs, dir)
+            if (!root.isDirectory) continue
+            root.walkTopDown().filter { it.isFile && it.name.endsWith(".lnk", ignoreCase = true) }
+                .map { "${it.relativeTo(rootfs).invariantSeparatorsPath} ${it.length()} ${it.lastModified()}" }
+                .sorted().forEach { append(it).append('\n') }
+        }
+        for (name in listOf("system.reg", "user.reg")) {
+            val reg = File(rootfs, "${WindowsPrefix.DIR}/$name")
+            append(name).append(' ').append(reg.length()).append(' ').append(reg.lastModified()).append('\n')
+        }
+    }
+
+    /**
+     * For a menu about to list the programs (Start, Linux apps): [sync] if programs may have come
+     * or gone since the last one, e.g. installed from the terminal. Off the main thread; never throws.
+     */
+    fun syncBeforeListing(context: Context) {
+        if (!WindowsPackage.isInstalled(context) || WindowsSetup.isRunning) return
+        try {
+            if (fingerprint(LinuxEnv.rootfs(context)) != lastSeen) sync(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "menu sync failed", e)
+        }
+    }
+
     /**
      * Brings HandTop's Windows entries up to date (shortcuts, their icons, file types) and
-     * rescans the menu. Runs Linux commands: call it off the main thread.
+     * rescans the menu. Runs Linux commands: call it off the main thread. One at a time.
      */
+    @Synchronized
     fun sync(context: Context): Boolean {
         val rootfs = LinuxEnv.rootfs(context)
         // The setup's last step runs it before the package counts as installed.
         if (WindowsPackage.packageVersion(rootfs) == null) return false
+        // Taken first: a program installed while this runs is caught by the next look.
+        val seen = fingerprint(rootfs)
+        lastSeen = null
+        val changed = syncEntries(context, rootfs)
+        lastSeen = seen
+        return changed
+    }
+
+    private fun syncEntries(context: Context, rootfs: File): Boolean {
         // Phone access granted (or taken) since the setup: drive D: and the folder links follow.
         if (File(rootfs, "${WindowsPrefix.DIR}/system.reg").isFile) WindowsPrefix.applyPhone(rootfs, WindowsSetup.phoneFoldersIfAllowed(context))
         val wanted = LinkedHashMap<String, String>()

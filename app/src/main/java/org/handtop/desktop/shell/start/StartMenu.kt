@@ -54,6 +54,7 @@ import org.handtop.desktop.ui.setThemedIcon
 import org.handtop.desktop.ui.showPopupMenu
 import org.handtop.desktop.ui.styleField
 import org.handtop.desktop.ui.styleMenuText
+import org.handtop.desktop.windows.WindowsMenu
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -315,6 +316,7 @@ class StartMenu(private val context: Context, private val actions: Actions) {
     private fun rescan() {
         val app = context.applicationContext
         Thread({
+            WindowsMenu.syncBeforeListing(app) // programs installed from the terminal, say
             val found = LinuxApps.scan(app)
             for (a in found) cachedIcon(a) ?: decodeIcon(a)
             main.post { if (popup.isShowing) refresh(found) }
