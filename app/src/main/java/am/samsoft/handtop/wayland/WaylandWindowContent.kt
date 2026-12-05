@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
@@ -88,6 +89,17 @@ class WaylandWindowContent(
     val scale get() = toplevel.pixelScale
     private var host: WindowHost? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** For GPU buffers a program filled in B, G, R order: red and blue swapped on the GPU. */
+    private val swapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(
+            floatArrayOf(
+                0f, 0f, 1f, 0f, 0f,
+                0f, 1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    }
     private val src = Rect()
     private val dst = Rect()
 
@@ -477,7 +489,7 @@ class WaylandWindowContent(
                 val bitmap = surface.bitmap ?: continue
                 surface.sourceInBuffer()?.let { src.set(it) } ?: src.set(0, 0, bitmap.width, bitmap.height)
                 dst.set(ox, oy, ox + surface.width * s, oy + surface.height * s)
-                canvas.drawBitmap(bitmap, src, dst, paint)
+                canvas.drawBitmap(bitmap, src, dst, if (surface.swapRedBlue) swapPaint else paint)
             } else {
                 val sub = part.subsurface ?: continue
                 drawTree(canvas, part, ox + sub.x * s, oy + sub.y * s, depth + 1)

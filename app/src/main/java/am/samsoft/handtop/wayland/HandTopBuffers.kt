@@ -64,8 +64,15 @@ class SharedBuffer(
     val swapRedBlue: Boolean,
     val bitmap: Bitmap,
 ) : WlBuffer(client, id) {
+    /** The surface that showed it last: it may still be showing it. */
+    var holder: WlSurface? = null
+
     override fun destroyed() {
-        // The UI may still draw the last frame: free the memory a moment later (as GpuFrames).
+        if (holder?.bufferGone(this) != true) free()
+    }
+
+    /** Frees the memory, a moment later: the UI may still draw the last frame (as GpuFrames). */
+    fun free() {
         main.postDelayed({
             bitmap.recycle()
             Native.hbRelease(allocation.handle)

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
+import android.os.SystemClock
 
 /** What a surface is used for; decides what a commit means. */
 sealed interface SurfaceRole {
@@ -48,8 +49,19 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
     private var bufferWidth = 0
     private var bufferHeight = 0
 
-    /** Committed content, already copied out of the client's buffer. */
-    val bitmap: Bitmap? get() = frames?.current ?: softwareBitmap
+    /**
+     * Committed content from a program's GPU buffer (handtop_buffers_v1): drawn as it is, and
+     * given back through [releases] once Android no longer reads it.
+     */
+    private var shared: SharedBuffer? = null
+    /** The program destroyed [shared] while it was shown: free it once it is replaced. */
+    private var sharedGone = false
+    private val releases = ReleaseQueue<SharedBuffer>()
+
+    /** Committed content: the program's GPU buffer, or a copy of its shared-memory buffer. */
+    val bitmap: Bitmap? get() = shared?.bitmap ?: frames?.current ?: softwareBitmap
+    /** The content is in B, G, R order in an RGBA buffer: swap red and blue when drawing. */
+    val swapRedBlue: Boolean get() = shared?.swapRedBlue == true
     var bufferScale = 1
         private set
 
@@ -218,10 +230,12 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
             when (buffer) {
                 null -> dropContent()
                 is ShmBuffer -> {
+                    stopShowingShared()
                     copyFrom(buffer, damageInBuffer(scale, buffer))
                     buffer.release() // the pixels are ours now: the client may reuse its buffer
                 }
-                else -> Unit // GPU buffers: shown directly (next step); a failed one shows nothing
+                is SharedBuffer -> showShared(buffer)
+                else -> Unit // a failed handtop_buffers_v1 buffer shows nothing
             }
         }
         pendingSurfaceDamage.clear()
@@ -316,7 +330,64 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         frames = null
     }
 
+    /** Shows the program's GPU buffer itself; the one it replaces goes back when Android is done with it. */
+    private fun showShared(buffer: SharedBuffer) {
+        if (role === SurfaceRole.Cursor || role === SurfaceRole.DndIcon) {
+            buffer.release() // icons need software bitmaps: not for GPU buffers
+            return
+        }
+        if (shared == null) {
+            frames?.release()
+            frames = null
+            softwareBitmap = null
+        } else if (sharedGone && shared !== buffer) {
+            shared?.free()
+        }
+        sharedGone = false
+        shared = buffer
+        buffer.holder = this
+        bufferWidth = buffer.width
+        bufferHeight = buffer.height
+        releases.shown(buffer, SystemClock.uptimeMillis())
+        if (releases.waiting) client.server.releasesPending(this)
+    }
+
+    /** Back to copied content (or none): every GPU buffer goes back to the program. */
+    private fun stopShowingShared() {
+        val old = shared ?: return
+        for (b in releases.clear()) b.release()
+        if (sharedGone) old.free()
+        shared = null
+        sharedGone = false
+        // The next shared-memory buffer starts over (GPU copies are made per size).
+        bufferWidth = 0
+        bufferHeight = 0
+    }
+
+    /** Android drew a frame: buffers that are no longer read go back to the program. */
+    fun frameDrawn() = giveBack(releases.frameDrawn())
+
+    /** Buffers waiting too long without frames (hidden window) go back to the program. */
+    fun releaseExpired(nowMs: Long) = giveBack(releases.expired(nowMs))
+
+    private fun giveBack(buffers: List<SharedBuffer>) {
+        for (b in buffers) b.release()
+        if (releases.waiting) client.server.releasesPending(this)
+    }
+
+    /**
+     * The program destroyed [buffer]. True when this surface still shows it: then the surface
+     * frees it once it is replaced (the window keeps its last frame until then).
+     */
+    fun bufferGone(buffer: SharedBuffer): Boolean {
+        releases.forget(buffer)
+        if (shared !== buffer) return false
+        sharedGone = true
+        return true
+    }
+
     private fun dropContent() {
+        stopShowingShared()
         frames?.release()
         frames = null
         softwareBitmap = null

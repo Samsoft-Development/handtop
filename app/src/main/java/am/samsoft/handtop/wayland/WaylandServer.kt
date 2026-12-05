@@ -236,6 +236,49 @@ class WaylandServer private constructor(private val app: Context) {
         }
     }
 
+    // ---- GPU buffers going back to programs (see ReleaseQueue) ----
+
+    /**
+     * Set by the activity: runs the given callback once Android has drawn its next frame
+     * (ViewTreeObserver.registerFrameCommitCallback).
+     */
+    var frameHook: ((() -> Unit) -> Unit)? = null
+        set(value) {
+            field = value
+            frameAsked = false // a callback registered with the previous activity never comes
+        }
+    private val releasing = LinkedHashSet<WlSurface>()
+    private var frameAsked = false
+    private var expiryPosted = false
+
+    /** [surface] holds GPU buffers Android may still read: check them after frames, or after a while. */
+    fun releasesPending(surface: WlSurface) {
+        releasing += surface
+        val hook = frameHook
+        if (!frameAsked && hook != null) {
+            frameAsked = true
+            hook {
+                frameAsked = false
+                forEachReleasing { it.frameDrawn() }
+            }
+        }
+        if (!expiryPosted) {
+            expiryPosted = true
+            main.postDelayed({
+                expiryPosted = false
+                val now = android.os.SystemClock.uptimeMillis()
+                forEachReleasing { it.releaseExpired(now) }
+            }, RELEASE_CHECK_MS)
+        }
+    }
+
+    /** Each surface asks again (releasesPending) while it still has buffers waiting. */
+    private inline fun forEachReleasing(action: (WlSurface) -> Unit) {
+        val surfaces = releasing.toList()
+        releasing.clear()
+        for (s in surfaces) action(s)
+    }
+
     /** A window showed again (or a second passed): its programs may draw. Main thread. */
     fun wakeHiddenFrames() {
         if (hiddenFrames.isEmpty()) return
@@ -254,6 +297,8 @@ class WaylandServer private constructor(private val app: Context) {
         const val TAG = "HandTopWayland"
         const val DEBUG = false
         private const val HIDDEN_FRAME_MS = 1000L
+        /** How often buffers waiting without frames are checked (ReleaseQueue gives them 100 ms). */
+        private const val RELEASE_CHECK_MS = 50L
 
         /** Paths inside the Linux root filesystem (guest view). */
         const val RUNTIME_DIR = "tmp/.handtop-runtime"

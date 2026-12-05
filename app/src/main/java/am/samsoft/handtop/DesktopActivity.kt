@@ -333,6 +333,10 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         val wayland = WaylandServer.get(this)
         wayland.updateDisplay(resources.displayMetrics) // after the interface scale
         wayland.host = this
+        // Programs' GPU buffers go back to them once Android has drawn the next frames.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            wayland.frameHook = { done -> window.decorView.viewTreeObserver.registerFrameCommitCallback(done) }
+        }
         // Linux programs playing a video keep the screen on (Wayland idle inhibit, D-Bus).
         ScreenKeeper.onChange = { keepScreenOn(it) }
         keepScreenOn(ScreenKeeper.active)
@@ -484,7 +488,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         touchpad.stop()
         wallpaper.release()
         ScreenKeeper.onChange = null
-        WaylandServer.get(this).let { if (it.host === this) it.host = null }
+        WaylandServer.get(this).let {
+            if (it.host === this) {
+                it.host = null
+                it.frameHook = null
+            }
+        }
         startMenu?.dismiss()
         // Menus and the notification center let go of their listeners when dismissed; Android
         // would only remove their windows.
