@@ -6,7 +6,7 @@
 No root required. For phones, tablets and external screens, with or without Samsung DeX.
 
 > [!WARNING]
-> **Early version — 0.4.1 alpha.** HandTop is young and changes fast, so expect rough edges,
+> **Early version — 0.5.0 alpha.** HandTop is young and changes fast, so expect rough edges,
 > bugs and things that will be reworked. So far it has been tested on one phone, a Samsung Galaxy
 > S24 Ultra (Snapdragon 8 Gen 3). Ideas and bug reports are welcome, see [Support](#support).
 
@@ -50,10 +50,14 @@ Big Buck Bunny © Blender Foundation, [CC BY 3.0](https://creativecommons.org/li
 
 ## Install
 
-1. Download `handtop-0.4.1-alpha.apk` from [Releases](https://github.com/nokiastore9/handtop/releases).
+1. Download `handtop-0.5.0-alpha.apk` from [Releases](https://github.com/nokiastore9/handtop/releases).
 2. Open it on the phone. If Android asks, allow your browser or file manager to install apps.
 3. Start HandTop and tap **Linux Terminal**, choose a distribution and tap **Install**. Linux is
    downloaded (4–68 MB) and sets itself up in a few minutes.
+
+Coming from 0.4.1 or older? 0.5.0 has a new package name, so it installs next to the old HandTop
+instead of over it: set up Linux in the new one, then remove the old one (see the
+[changelog](CHANGELOG.md)).
 
 HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs a Snapdragon
 (Adreno) GPU. On Android 12 and newer, see Settings → Android about the background process limit.
