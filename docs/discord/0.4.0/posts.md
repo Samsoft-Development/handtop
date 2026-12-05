@@ -23,9 +23,9 @@ Source and docs: <https://github.com/nokiastore9/handtop>
 <!-- post: guide-2 | channel: getting-started | images: docs/screenshots/06-linux.jpg -->
 ## 2 · Install and first run
 **1. Install the app**
-• Download `handtop-0.4.0-alpha.apk` from <https://github.com/nokiastore9/handtop/releases/latest> and open it on the phone.
+• Download the newest `handtop-…-alpha.apk` from <https://github.com/nokiastore9/handtop/releases> and open it on the phone.
 • If Android asks, allow your browser or file manager to install apps.
-• Updating? The new APK installs over the old one and keeps your Linux and settings.
+• Updating? A new APK installs over the old one and keeps your Linux and settings. 0.5.0 is the exception: it has a new package name, so it installs next to 0.4.x. Set up Linux in it, then remove the old HandTop.
 
 **2. First start**
 • HandTop opens full screen with its own desktop and taskbar.
@@ -84,7 +84,7 @@ Alpine: `apk add …` · Fedora: `dnf install …`
 • Snap and Flatpak packages don't work in HandTop: use your distribution's normal packages.
 • Linux sees the phone's files as `/sdcard` after Settings → Linux → Phone storage → **Allow access**.
 • Programs can open files and links in Android apps: `handtop-open FILE`.
-• x86 programs and Windows programs (Wine) are not supported yet. They are next on the roadmap.
+• x86 Linux programs are not supported yet. Windows programs are: see **Settings → Windows programs** (Debian, Ubuntu or Fedora).
 
 <!-- post: guide-5 | channel: getting-started | images: docs/screenshots/programs/office-modern.jpg -->
 ## 5 · DeX, mouse and keyboard
