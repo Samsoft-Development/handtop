@@ -1,5 +1,7 @@
 package am.samsoft.handtop.wayland
 
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.PointerIcon
@@ -46,7 +48,13 @@ class Seat(private val server: WaylandServer) {
             PointerIcon.getSystemIcon(view.context, PointerIcon.TYPE_NULL)
         } else {
             val surface = cursorSurface ?: return
-            val bitmap = surface.bitmap ?: return
+            // A GPU bitmap reaches the system only through a read-back, and on a Galaxy S24 that
+            // once failed and crashed the app at the next mouse event. The surface keeps cursors
+            // in software; this is the safety net.
+            val bitmap = surface.bitmap?.let {
+                val gpu = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && it.config == Bitmap.Config.HARDWARE
+                if (gpu) it.copy(Bitmap.Config.ARGB_8888, false) else it
+            } ?: return
             val scale = surface.bufferScale
             try {
                 PointerIcon.create(

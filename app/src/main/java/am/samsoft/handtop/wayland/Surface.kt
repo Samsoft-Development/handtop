@@ -21,6 +21,12 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
     override val iface = "wl_surface"
 
     var role: SurfaceRole? = null
+        set(value) {
+            field = value
+            // Pointer and drag icons need a software bitmap, and a program may commit one before
+            // it gives it the role (Wine draws its cursor first, then calls set_cursor).
+            if (value === SurfaceRole.Cursor || value === SurfaceRole.DndIcon) moveToSoftware()
+        }
 
     // Double-buffered state.
     private var pendingBuffer: WlBuffer? = null
@@ -298,6 +304,14 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         )
         if (ok != 0) throw ProtocolError(buffer.id, 0, "buffer outside its pool")
         softwareBitmap = target
+    }
+
+    /** The committed content out of GPU memory; later commits of this size go to software too. */
+    private fun moveToSoftware() {
+        val hardware = frames ?: return
+        softwareBitmap = hardware.current?.copy(Bitmap.Config.ARGB_8888, true)
+        hardware.release()
+        frames = null
     }
 
     private fun dropContent() {
