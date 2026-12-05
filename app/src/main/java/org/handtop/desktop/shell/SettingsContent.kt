@@ -19,12 +19,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import org.handtop.desktop.R
 import org.handtop.desktop.audio.SoundBridge
 import org.handtop.desktop.linux.GpuDrivers
 import org.handtop.desktop.linux.LinuxEnv
 import org.handtop.desktop.linux.LinuxInstaller
 import org.handtop.desktop.linux.LinuxSetup
+import org.handtop.desktop.linux.SetupProgressView
 import org.handtop.desktop.linux.X11Display
 import org.handtop.desktop.wayland.WaylandServer
 import org.handtop.desktop.wayland.X11ScaleMode
@@ -52,6 +54,18 @@ import org.handtop.desktop.ui.ThemeId
 import org.handtop.desktop.ui.Themes
 import kotlin.math.roundToInt
 import org.handtop.desktop.wm.WindowContent
+import org.handtop.desktop.windows.DEFAULT_OPTIONS
+import org.handtop.desktop.windows.WindowsComponents
+import org.handtop.desktop.windows.WindowsMenu
+import org.handtop.desktop.windows.WindowsPackage
+import org.handtop.desktop.windows.WindowsPageState
+import org.handtop.desktop.windows.WindowsPrefix
+import org.handtop.desktop.windows.WindowsRun
+import org.handtop.desktop.windows.WindowsSetup
+import org.handtop.desktop.windows.WindowsSetupSource
+import org.handtop.desktop.windows.windowsPageState
+import org.handtop.desktop.windows.windowsRemovable
+import android.text.format.Formatter
 
 /** The groups of [SettingsContent], in the order the list shows them. */
 enum class SettingsCategory(@param:DrawableRes val icon: Int, @param:StringRes val title: Int) {
@@ -59,6 +73,7 @@ enum class SettingsCategory(@param:DrawableRes val icon: Int, @param:StringRes v
     DESKTOP(R.drawable.ic_home, R.string.settings_cat_desktop),
     NOTIFICATIONS(R.drawable.ic_bell, R.string.settings_cat_notifications),
     LINUX(R.drawable.ic_linux, R.string.settings_cat_linux),
+    WINDOWS(R.drawable.ic_windows_programs, R.string.settings_cat_windows),
     GRAPHICS(R.drawable.ic_chip, R.string.settings_cat_graphics),
     ANDROID(R.drawable.ic_phone, R.string.settings_cat_android),
 }
@@ -133,6 +148,32 @@ class SettingsContent(
     private val desktopListener: () -> Unit = { refreshDesktop() }
     private val gpuButton = context.pushButton()
     private val listener: (LinuxInstaller.State) -> Unit = { refresh() }
+
+    // Windows programs
+    private val windowsStatus = TextView(context)
+    private val windowsSizes = TextView(context)
+    private val windowsOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private var windowsChoice = DEFAULT_OPTIONS
+    /** Parts to add to an installed package (none ticked at first). */
+    private var windowsAddChoice = WindowsSetup.Options(fonts = false, dotnet = false, vcRuntime = false)
+    private val windowsAddButton = context.pushButton()
+    private val windowsInstallButton = context.pushButton()
+    private val windowsProgramsButton = context.pushButton()
+    private val windowsRemoveButton = context.pushButton()
+    private val windowsCancelButton = context.pushButton()
+    private val windowsDistroButton = context.pushButton()
+    private val windowsStorageText = TextView(context)
+    private val windowsStorageButton = context.pushButton()
+    private var windowsStorageGroup: View? = null
+    // Only when a step starts or ends: the setup reports progress several times a second.
+    private var windowsKey: Any? = null
+    private val windowsListener: (WindowsSetup.State) -> Unit = { state ->
+        val key = Triple(state.running, state.position, state.error)
+        if (key != windowsKey) {
+            windowsKey = key
+            refreshWindows()
+        }
+    }
     // Only when a step starts or ends: the setup reports progress several times a second.
     private var setupSteps: Any? = null
     private val setupListener: (LinuxSetup.State) -> Unit = { state ->
@@ -291,6 +332,50 @@ class SettingsContent(
             })
         }
 
+        // Windows programs: HandTop's box64 + Wine package inside Linux.
+        pages.getValue(SettingsCategory.WINDOWS).apply {
+            addView(group(R.string.settings_windows_title).apply {
+                addView(body(R.string.settings_windows_text))
+                addView(windowsStatus.styled())
+                addView(windowsSizes.styled())
+                addView(windowsOptions)
+                windowsInstallButton.setOnClickListener { installWindows() }
+                addView(windowsInstallButton, wrap())
+                windowsAddButton.setText(R.string.settings_windows_add)
+                windowsAddButton.setOnClickListener {
+                    WindowsSetup.addParts(context, windowsAddChoice)
+                    windowsAddChoice = WindowsSetup.Options(fonts = false, dotnet = false, vcRuntime = false)
+                    refreshWindows()
+                }
+                addView(windowsAddButton, wrap())
+                windowsCancelButton.setText(R.string.settings_windows_cancel)
+                windowsCancelButton.setOnClickListener {
+                    WindowsSetup.cancel(context)
+                    refreshWindows()
+                }
+                addView(windowsCancelButton, wrap())
+                windowsProgramsButton.setText(R.string.settings_windows_programs)
+                windowsProgramsButton.setOnClickListener { WindowsRun.builtin(context, "uninstaller") }
+                addView(windowsProgramsButton, wrap())
+                windowsRemoveButton.setText(R.string.settings_windows_remove)
+                windowsRemoveButton.setOnClickListener { confirmWindowsRemove() }
+                addView(windowsRemoveButton, wrap().apply { topMargin = dpi(4) })
+                windowsDistroButton.setText(R.string.settings_windows_change_distro)
+                windowsDistroButton.setOnClickListener { openLinuxSetup() }
+                addView(windowsDistroButton, wrap())
+            })
+            addView(SetupProgressView(context, WindowsSetupSource), LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dpi(8); bottomMargin = dpi(8) })
+            addView(group(R.string.settings_storage_title).also { windowsStorageGroup = it }.apply {
+                windowsStorageText.setText(R.string.settings_windows_storage)
+                addView(windowsStorageText.styled())
+                windowsStorageButton.setText(R.string.settings_storage_grant)
+                windowsStorageButton.setOnClickListener { LinuxEnv.requestStorageAccess(context) }
+                addView(windowsStorageButton, wrap())
+            })
+        }
+
         // Graphics and sound of Linux programs: the GPU (Adreno), X11 through Xwayland, sound.
         pages.getValue(SettingsCategory.GRAPHICS).apply {
             addView(group(R.string.settings_gpu_title).apply {
@@ -347,6 +432,7 @@ class SettingsContent(
         show(current)
         LinuxInstaller.addListener(listener)
         LinuxSetup.addListener(setupListener)
+        WindowsSetup.addListener(windowsListener)
         Wallpapers.addListener(desktopListener)
         Shortcuts.addListener(desktopListener)
         refresh()
@@ -360,6 +446,12 @@ class SettingsContent(
         pageScroll.addView(pages.getValue(category))
         pageScroll.scrollTo(0, 0)
         pageTitle.setText(category.title)
+        // Programs installed or removed meanwhile show in Start without a reinstall.
+        if (category == SettingsCategory.WINDOWS) {
+            // What is in the prefix may have changed since (parts, programs).
+            refreshWindows()
+            if (WindowsPackage.isInstalled(context) && !WindowsSetup.isRunning) WindowsMenu.syncLater(context)
+        }
         categoryRows.forEach { (c, row) -> styleRow(row, c == category) }
         pageOpen = true
         arrange()
@@ -419,6 +511,7 @@ class SettingsContent(
     override fun onClosed() {
         LinuxInstaller.removeListener(listener)
         LinuxSetup.removeListener(setupListener)
+        WindowsSetup.removeListener(windowsListener)
         Wallpapers.removeListener(desktopListener)
         Shortcuts.removeListener(desktopListener)
     }
@@ -476,7 +569,8 @@ class SettingsContent(
             else -> context.getString(R.string.linux_installed, distro.title)
         }
         removeButton.visibility = if (distro != null) View.VISIBLE else View.GONE
-        removeButton.isEnabled = distro != null && openTerminals == 0 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning
+        removeButton.isEnabled = distro != null && openTerminals == 0 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning && !WindowsSetup.isRunning
+        refreshWindows()
     }
 
     fun refreshTouchpad() {
@@ -551,6 +645,125 @@ class SettingsContent(
             context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
     }
+
+    // ---- Windows programs ----
+
+    private fun refreshWindows() {
+        val distro = LinuxEnv.installedDistro(context)
+        val installed = if (distro != null) WindowsPackage.installedVersion(LinuxEnv.rootfs(context)) else null
+        val page = windowsPageState(distro, WindowsSetup.isRunning, installed)
+        val setup = WindowsSetup.state
+        windowsStatus.text = when (page) {
+            WindowsPageState.NO_LINUX -> context.getString(R.string.settings_windows_no_linux)
+            WindowsPageState.UNSUPPORTED -> context.getString(R.string.settings_windows_unsupported, distro?.title ?: "")
+            WindowsPageState.INSTALLING -> context.getString(if (setup.removing) R.string.settings_windows_removing else R.string.settings_windows_busy)
+            // A refusal before any step (not enough space) has no progress view to show it.
+            WindowsPageState.NOT_INSTALLED -> if (setup.steps.isEmpty()) setup.error ?: "" else ""
+            WindowsPageState.INSTALLED -> installed?.split('-')?.let { context.getString(R.string.settings_windows_installed, it[0], it.getOrElse(1) { "" }) } ?: ""
+            // A refused update (not enough space) has no progress view to show it either.
+            WindowsPageState.UPDATE -> if (setup.steps.isEmpty() && setup.error != null) setup.error
+                else context.getString(R.string.settings_windows_update, size(WindowsPackage.DOWNLOAD_BYTES))
+        }
+        windowsStatus.visibility = if (windowsStatus.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+
+        val choosing = page == WindowsPageState.NOT_INSTALLED
+        // Parts not in the installed package yet can be added on demand.
+        val missing = if (page == WindowsPageState.INSTALLED) {
+            WindowsComponents.Component.entries.toSet() - WindowsComponents.installed(LinuxEnv.rootfs(context))
+        } else emptySet()
+        val adding = missing.isNotEmpty()
+        windowsSizes.visibility = if (choosing || adding) View.VISIBLE else View.GONE
+        windowsOptions.visibility = if (choosing || adding) View.VISIBLE else View.GONE
+        if (choosing) renderWindowsChoice() else if (adding) renderWindowsAdd(missing)
+        windowsAddButton.visibility = if (adding) View.VISIBLE else View.GONE
+        windowsAddButton.isEnabled = WindowsSetup.addSteps(windowsAddChoice).size > 1 && !LinuxInstaller.isRunning && !LinuxSetup.isRunning
+        windowsInstallButton.visibility = if (choosing || page == WindowsPageState.UPDATE) View.VISIBLE else View.GONE
+        windowsInstallButton.setText(if (page == WindowsPageState.UPDATE) R.string.settings_windows_update_button else R.string.settings_windows_install)
+        windowsInstallButton.isEnabled = !LinuxInstaller.isRunning && !LinuxSetup.isRunning
+        val present = page == WindowsPageState.INSTALLED || page == WindowsPageState.UPDATE
+        windowsProgramsButton.visibility = if (present) View.VISIBLE else View.GONE
+        val unpacked = if (distro != null) WindowsPackage.packageVersion(LinuxEnv.rootfs(context)) else null
+        windowsRemoveButton.visibility = if (windowsRemovable(page, unpacked)) View.VISIBLE else View.GONE
+        windowsCancelButton.visibility = if (page == WindowsPageState.INSTALLING && WindowsSetup.canCancel) View.VISIBLE else View.GONE
+        windowsDistroButton.visibility = if (page == WindowsPageState.UNSUPPORTED) View.VISIBLE else View.GONE
+        val storage = present && !LinuxEnv.hasStorageAccess(context)
+        windowsStorageGroup?.visibility = if (storage) View.VISIBLE else View.GONE
+    }
+
+    /** The sizes and the optional parts' checkboxes (the sizes follow the checks). */
+    private fun renderWindowsChoice() {
+        val prefixExists = File(LinuxEnv.rootfs(context), "${WindowsPrefix.DIR}/system.reg").isFile
+        val download = WindowsSetup.downloadBytes(windowsChoice)
+        val taken = WindowsSetup.diskBytes(windowsChoice, prefixExists)
+        windowsSizes.text = context.getString(R.string.settings_windows_sizes, size(download), size(taken))
+        renderWindowsChecks(windowsChoice, WindowsComponents.Component.entries.toSet()) {
+            windowsChoice = it
+            renderWindowsChoice()
+        }
+    }
+
+    /** The parts an installed package lacks, to add on demand (none ticked at first). */
+    private fun renderWindowsAdd(missing: Set<WindowsComponents.Component>) {
+        val parts = WindowsSetup.addSteps(windowsAddChoice).mapNotNull { WindowsComponents.of(it) }
+        windowsSizes.text = if (parts.isEmpty()) context.getString(R.string.settings_windows_add_hint)
+            else context.getString(R.string.settings_windows_sizes,
+                size(parts.sumOf { WindowsComponents.bytes(it) }), size(parts.sumOf { 4 * WindowsComponents.bytes(it) }))
+        renderWindowsChecks(windowsAddChoice, missing) {
+            windowsAddChoice = it
+            renderWindowsAdd(missing)
+            windowsAddButton.isEnabled = WindowsSetup.addSteps(it).size > 1
+        }
+    }
+
+    /** A checkbox for each part in [shown]; [changed] gets the new choice. */
+    private fun renderWindowsChecks(
+        choice: WindowsSetup.Options,
+        shown: Set<WindowsComponents.Component>,
+        changed: (WindowsSetup.Options) -> Unit,
+    ) {
+        windowsOptions.removeAllViews()
+        fun check(text: Int, component: WindowsComponents.Component, on: Boolean, toggled: WindowsSetup.Options) {
+            if (component !in shown) return
+            windowsOptions.addView(TextView(context).apply {
+                this.text = (if (on) "☑  " else "☐  ") + context.getString(text, size(WindowsComponents.bytes(component)))
+                textSize = 14f
+                setTextColor(Palette.TEXT)
+                minHeight = dpi(36)
+                gravity = Gravity.CENTER_VERTICAL
+                background = context.selectableBackground()
+                setOnClickListener { changed(toggled) }
+            })
+        }
+        check(R.string.settings_windows_fonts, WindowsComponents.Component.FONTS, choice.fonts, choice.copy(fonts = !choice.fonts))
+        check(R.string.settings_windows_dotnet, WindowsComponents.Component.DOTNET, choice.dotnet, choice.copy(dotnet = !choice.dotnet))
+        check(R.string.settings_windows_vcruntime, WindowsComponents.Component.VCRUNTIME, choice.vcRuntime, choice.copy(vcRuntime = !choice.vcRuntime))
+    }
+
+    private fun installWindows() {
+        val installed = WindowsPackage.installedVersion(LinuxEnv.rootfs(context))
+        // An update replaces the package only: what was added to the Windows computer stays.
+        val options = if (installed != null) WindowsSetup.Options(fonts = false, dotnet = false, vcRuntime = false) else windowsChoice
+        WindowsSetup.install(context, options)
+        refreshWindows()
+    }
+
+    private fun confirmWindowsRemove() {
+        // Windows folders that are real folders on drive C: (no phone access, or they had files
+        // before the links): «Remove everything» deletes them, so the dialog names them.
+        val inside = if (LinuxEnv.isInstalled(context)) WindowsPrefix.foldersWithFiles(LinuxEnv.rootfs(context)) else emptyList()
+        val message = context.getString(R.string.settings_windows_remove_text) +
+            if (inside.isEmpty()) "" else "\n\n" + context.getString(R.string.settings_windows_remove_files, inside.joinToString(", "))
+        showDialog(
+            context.dialogBuilder()
+                .setTitle(R.string.settings_windows_remove_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.settings_windows_remove_all) { _, _ -> WindowsSetup.uninstall(context, keepPrograms = false) }
+                .setNeutralButton(R.string.settings_windows_keep) { _, _ -> WindowsSetup.uninstall(context, keepPrograms = true) }
+                .setNegativeButton(android.R.string.cancel, null),
+        )
+    }
+
+    private fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
 
     private fun confirmRemove() {
         val distro = LinuxEnv.installedDistro(context) ?: return

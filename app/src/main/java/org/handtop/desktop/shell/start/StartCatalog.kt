@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import org.handtop.desktop.R
 import org.handtop.desktop.linux.LinuxApp
 import org.handtop.desktop.shell.Shortcuts
+import org.handtop.desktop.windows.WindowsMenu
 import java.util.Locale
 
 /**
@@ -12,6 +13,8 @@ import java.util.Locale
  * none of the keys.
  */
 enum class LinuxSection(val keys: Set<String>, @param:StringRes val title: Int) {
+    /** Windows programs (HandTop's entries for their Start menu shortcuts, see WindowsMenu). */
+    WINDOWS(setOf(WindowsMenu.CATEGORY), R.string.start_section_windows),
     INTERNET(setOf("Network"), R.string.start_section_internet),
     OFFICE(setOf("Office"), R.string.start_section_office),
     GRAPHICS(setOf("Graphics"), R.string.start_section_graphics),

@@ -1,0 +1,67 @@
+#!/bin/sh
+# What HandTop (Files, Start, Settings) asks of Windows programs:
+#   handtop-windows run <path>                 start a program, installer or shortcut (.exe .msi .bat .lnk)
+#   handtop-windows open <windows exe> <file>... open Linux files in a Windows program
+#   handtop-windows builtin <uninstaller|winecfg>
+#   handtop-windows stop                       end every Windows program
+#   handtop-windows icon <windows exe> <ico>   the program's icon (an .ico file)
+HT=/opt/handtop-windows
+WINE=$HT/bin/wine
+
+winpath() { "$WINE" winepath "$1" "$2" 2>/dev/null | tr -d '\r' | head -n 1; }
+
+# HandTop runs each command in its own proot, which kills whatever is left when the command
+# ends. So run, open and builtin return only once Wine has ended: the programs keep running,
+# and wineserver writes the registry before it stops.
+wait_wine() { r=$?; "$HT/bin/wineserver" -w; exit $r; }
+
+case "${1:-}" in
+run)
+    [ $# -eq 2 ] || { echo "usage: handtop-windows run <path>" >&2; exit 2; }
+    "$WINE" start /unix "$2"
+    wait_wine
+    ;;
+open)
+    [ $# -ge 2 ] || { echo "usage: handtop-windows open <windows exe> <file>..." >&2; exit 2; }
+    exe=$2
+    shift 2
+    count=$#
+    for f do
+        w=$(winpath -w "$f")
+        set -- "$@" "${w:-$f}"
+    done
+    shift "$count"
+    "$WINE" "$exe" "$@"
+    wait_wine
+    ;;
+builtin)
+    case "${2:-}" in
+    uninstaller|winecfg) "$WINE" "$2"; wait_wine ;;
+    *) echo "usage: handtop-windows builtin <uninstaller|winecfg>" >&2; exit 2 ;;
+    esac
+    ;;
+stop)
+    exec "$HT/bin/wineserver" -k
+    ;;
+icon)
+    # The program's first icon group as an .ico file; HandTop decodes it (icotool refuses some
+    # real-world icons, Android's decoder does not).
+    # HandTop passes a Linux path: winepath would start a wineserver here, in a proot that
+    # kills it when this command ends (and a program started meanwhile with it).
+    [ $# -eq 3 ] || { echo "usage: handtop-windows icon <exe, Linux or Windows path> <ico>" >&2; exit 2; }
+    case "$2" in
+        /*) exe=$2 ;;
+        *) exe=$(winpath -u "$2") ;;
+    esac
+    [ -f "$exe" ] || exit 1
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    wrestool -x -t 14 -o "$tmp" "$exe" 2>/dev/null
+    ico=$(ls "$tmp"/*.ico 2>/dev/null | head -n 1)
+    [ -n "$ico" ] && cp "$ico" "$3" && [ -s "$3" ]
+    ;;
+*)
+    sed -n '2,7p' "$0" | sed 's/^# //' >&2
+    exit 2
+    ;;
+esac

@@ -87,6 +87,12 @@ ICONS = {
         p(rect(4, 10, 16, 8), WHITE, '#FF808080', 0.6),
     ],
     'apps': [p(rect(3 + c * 6.5, 3 + r * 6.5, 5, 5), BLUE, BLUE_DARK, 0.7) for r in range(3) for c in range(3)],
+    'windows_programs': [
+        p(rect(2, 4, 20, 16), FACE, DARK),
+        p(rect(3, 5, 18, 3), NAVY),
+        p(rect(4, 10, 7, 8), WHITE, '#FF808080', 0.6),
+        p(rect(13, 10, 7, 8), WHITE, '#FF808080', 0.6),
+    ],
     'arrow_back': [p('M11,5L4,12l7,7v-4.5h9v-5h-9z', DARK)],
     'arrow_forward': [p('M13,5l7,7l-7,7v-4.5H4v-5h9z', DARK)],
     'arrow_up': [p('M5,11l7,-7l7,7h-4.5v9h-5v-9z', DARK)],

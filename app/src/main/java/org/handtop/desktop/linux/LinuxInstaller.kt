@@ -1,5 +1,6 @@
 package org.handtop.desktop.linux
 
+import org.handtop.desktop.windows.WindowsSetup
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -69,9 +70,10 @@ object LinuxInstaller {
     }
 
     private fun runJob(context: Context, first: State, job: (Context) -> State) {
-        // The setup installs packages into the system this would replace or remove.
-        if (isRunning || LinuxSetup.isRunning) return
+        // The setups install into the system this would replace or remove.
+        if (isRunning || LinuxSetup.isRunning || WindowsSetup.isRunning) return
         LinuxSetup.reset()
+        WindowsSetup.reset() // its last outcome was about the system being replaced
         val app = context.applicationContext
         publish(first, app)
         Thread({

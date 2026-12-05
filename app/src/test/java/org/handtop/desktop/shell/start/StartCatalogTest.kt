@@ -10,6 +10,10 @@ class StartCatalogTest {
         LinuxApp(id, name, null, id, false, null, name.lowercase(), null, categories = cats.toList())
 
     @Test
+    fun windowsAppsGoToTheWindowsSection() =
+        assertEquals(listOf(LinuxSection.WINDOWS), StartCatalog.sectionsOf(listOf("X-HandTop-Windows")))
+
+    @Test
     fun firefoxIsInInternet() = assertEquals(listOf(LinuxSection.INTERNET), StartCatalog.sectionsOf(listOf("Network", "WebBrowser")))
 
     @Test

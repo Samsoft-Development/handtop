@@ -1,0 +1,18 @@
+#!/bin/sh
+# HandTop's `wine`: Wine 11.0 for x86_64 (WoW64: 32-bit Windows programs too) through box64.
+HT=/opt/handtop-windows
+export WINEPREFIX="${WINEPREFIX:-/root/.wine}"
+# Wayland only: Wine's X11 driver breaks HandTop's Xwayland (seen 2026-12-02), and only
+# the Wayland driver gets Android keyboard text. Without DISPLAY Wine uses Wayland.
+unset DISPLAY
+# Vulkan through box64 still faults inside Wine's display setup (and hangs every window).
+export BOX64_NOVULKAN=1
+export BOX64_LOG="${BOX64_LOG:-0}"
+# x86_64 libraries that box64 does not replace with native ones (libgcc_s for ntdll.so).
+export BOX64_LD_LIBRARY_PATH="$HT/lib/x86_64${BOX64_LD_LIBRARY_PATH:+:$BOX64_LD_LIBRARY_PATH}"
+export WINEDEBUG="${WINEDEBUG:--all}"
+# No Gecko (Internet Explorer); no Mono unless HandTop installed it: Wine would offer to
+# download them by itself, without saying how big they are.
+if [ -d "$WINEPREFIX/drive_c/windows/mono" ]; then overrides="mshtml=d"; else overrides="mshtml=d;mscoree=d"; fi
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}$overrides"
+exec "$HT/bin/box64" "$HT/wine/bin/wine" "$@"

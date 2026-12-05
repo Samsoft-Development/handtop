@@ -3,6 +3,27 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## Unreleased
+
+### Changes
+
+- **Windows programs** (Settings → Windows programs) on Debian, Ubuntu and Fedora:
+  - **Setup.** HandTop downloads its own package (box64 0.4.4 and Wine 11.0 in WoW64 mode, about
+    85 MB) and sets it up with progress, like the Linux setup. Microsoft fonts, .NET (Wine Mono)
+    and the Visual C++ runtimes are optional downloads, sizes shown, and can be added later. The
+    installation can be cancelled. It is also offered in the Linux install window and when you
+    open an `.exe` first.
+  - **Running programs.** Files runs `.exe`, `.msi`, `.bat` and `.lnk`. It unpacks disc images
+    (`.iso`) next to them and offers their installer. Installed programs appear in Start under
+    «Windows» with their icons, and in «Open in …» for their file types.
+  - **What works.** Windows programs use Wine's Wayland driver: Russian and other keyboard
+    input, the clipboard, sound, and OpenGL and Direct3D 9 on the GPU work.
+  - **Files and drives.** Documents, Downloads, Music and Videos are the phone's folders. The
+    phone is drive D:, and the Linux root is hidden from open/save dialogs.
+  - **Update and removal.** Removal can keep the installed programs. A newer package is offered
+    as an update. A setup that stopped halfway is offered again (or for removal), not shown as
+    installed.
+
 ## 0.4.1 — 2026-12-01 · alpha
 
 ### Fixes

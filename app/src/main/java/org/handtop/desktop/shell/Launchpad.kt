@@ -45,6 +45,7 @@ import org.handtop.desktop.ui.dpi
 import org.handtop.desktop.ui.roundedRect
 import org.handtop.desktop.ui.selectableBackground
 import org.handtop.desktop.ui.showPopupMenu
+import org.handtop.desktop.windows.WindowsMenu
 import java.util.Locale
 
 /**
@@ -202,6 +203,7 @@ class Launchpad(
         if (apps.isEmpty()) showMessage(context.getString(R.string.apps_loading)) else render()
         val app = context.applicationContext
         Thread({
+            WindowsMenu.syncBeforeListing(app) // programs installed from the terminal, say
             val found = LinuxApps.scan(app)
             found.forEach { LinuxApps.icon(it, iconPx) } // decoded here, not on the main thread
             main.post {

@@ -88,6 +88,12 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
 - **Linux apps in their own windows**: HandTop is the Wayland compositor, X11 apps run through
   Xwayland; the clipboard is shared
 - **Full-screen launcher** for Linux programs, with search and the programs' own icons
+- **Windows programs** (Settings → Windows programs, on Debian, Ubuntu or Fedora): HandTop
+  downloads its own box64 + Wine 11 package and sets it up. `.exe`, `.msi` and disc images run
+  from Files, and installed programs appear in Start under «Windows». Russian and other keyboard
+  input, the clipboard, sound, and OpenGL / Direct3D 9 on the GPU work. Microsoft fonts,
+  .NET (Wine Mono) and Visual C++ runtimes are optional downloads (see
+  [native/windows](native/windows/README.md))
 - **Sound** from Linux apps (PulseAudio inside Linux, played by Android)
 - **GPU acceleration on Snapdragon** (Adreno): OpenGL 4.6, OpenGL ES 3.2 and Vulkan 1.4 through
   Mesa Turnip + Zink, shipped in the APK (see [native/mesa](native/mesa/README.md))
@@ -102,7 +108,7 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   arrows, Home/End, Page Up/Down, Delete; Ctrl then a letter makes a shortcut), and the keyboard
   sees the text around the caret in GTK and Qt programs for autocorrection and suggestions
 - Phone storage in Linux as `/sdcard` (optional "All files access")
-- Settings in categories: display, desktop, notifications, Linux, graphics and sound, Android
+- Settings in categories: display, desktop, notifications, Linux, Windows programs, graphics and sound, Android
 - Android Terminal (the system shell), several terminals at once
 - Terminals keep running in the background (foreground service) and survive DeX switches
 - Extra keys row (Esc, Tab, Ctrl, Alt, arrows…) — hidden when a hardware keyboard is attached
@@ -119,7 +125,9 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   scenes stop at a few hundred FPS.
 - Android 12 and newer may stop Linux processes in the background (the "phantom process killer").
   Settings → Android shows its status and how to turn it off.
-- x86 Linux programs (box64) and Windows programs (Wine) are not supported yet.
+- Windows programs: games on DirectX 10/11/12 (DXVK), gamepads and Microsoft Office are not
+  there yet; Alpine cannot run them (Wine for x86 needs glibc). x86 Linux programs (box64 on its
+  own) are not offered yet.
 
 ## Support
 
@@ -142,7 +150,7 @@ The detailed plan and notes are in [docs/ROADMAP.md](docs/ROADMAP.md) (in Russia
 4. Xwayland ✔, clipboard ✔, sound ✔, file sharing
 5. GPU acceleration (Turnip + Zink on Snapdragon) ✔, frames without copying, DeX polish
 6. Themes: Modern, Classic, Soft and Glossy ✔; a classic look for Linux programs (GTK / Qt / KDE) ✔
-7. Gamepads; x86 programs (box64) and Windows programs (Wine)
+7. Windows programs (box64 + Wine): programs and utilities ✔, older games, Microsoft Office 2010/2016; gamepads
 
 ## Building
 
@@ -167,3 +175,8 @@ HandTop © 2026 Samson, under the [GNU GPL v3](LICENSE). Third-party code keeps 
 - `app/src/main/assets/linux-theme` — the classic theme for GTK (in the Classic and the Glossy colours), built by `tools/linux-theme` from the
   stylesheets of [GTK](https://gitlab.gnome.org/GNOME/gtk)'s Adwaita and [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita), LGPL v2.1+
 - [AndroidSVG](https://github.com/BigBadaboom/androidsvg) (a dependency) draws the SVG icons of Linux programs, Apache 2.0
+- [XZ for Java](https://tukaani.org/xz/java.html) (a dependency) unpacks the Windows programs package, public domain (0BSD)
+- The Windows programs package (downloaded, not in the APK): [box64](https://github.com/ptitSeb/box64), MIT, built with
+  HandTop's changes (`native/windows`); [Wine](https://www.winehq.org/), LGPL v2.1+, the build by
+  [Kron4ek](https://github.com/Kron4ek/Wine-Builds); `libgcc_s` for x86_64 from Ubuntu's GCC 16, GPL v3+ with
+  the GCC Runtime Library Exception
