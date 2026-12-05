@@ -123,6 +123,10 @@ class WaylandServer private constructor(private val app: Context) {
         Global(11, "zxdg_output_manager_v1", 2) { c, id, v -> c.register(XdgOutputManager(c, id, v)) },
         Global(12, "zwp_idle_inhibit_manager_v1", 1) { c, id, _ -> c.register(IdleInhibitManager(c, id)) },
         Global(13, "wp_viewporter", 1) { c, id, _ -> c.register(WpViewporter(c, id)) },
+    ) + listOfNotNull(
+        // Frames without copies, where the GPU's buffers allow it (Android 10+).
+        Global(14, "handtop_buffers_v1", 1) { c, id, _ -> c.register(HandTopBuffers(c, id)) }
+            .takeIf { SharedBuffers.available },
     )
 
     fun nextSerial() = ++serial

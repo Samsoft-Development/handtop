@@ -22,7 +22,7 @@ internal interface GpuFrames {
      * Copies the [damage] (buffer pixels) of [buffer] into the next buffer and makes it current.
      * Returns false if no hardware buffer could be used (the caller falls back to software).
      */
-    fun update(buffer: WlBuffer, damage: List<Rect>): Boolean
+    fun update(buffer: ShmBuffer, damage: List<Rect>): Boolean
 
     /** Frees the buffers (a moment later: the UI may still draw the last frame). */
     fun release()
@@ -54,7 +54,7 @@ internal class HardwareFrames private constructor(val width: Int, val height: In
     override var current: Bitmap? = null
         private set
 
-    override fun update(buffer: WlBuffer, damage: List<Rect>): Boolean {
+    override fun update(buffer: ShmBuffer, damage: List<Rect>): Boolean {
         for (slot in slots) slot?.dirty?.let { dirty -> for (r in damage) dirty.op(r, Region.Op.UNION) }
         val slot = slots[next] ?: allocate() ?: return false
         slots[next] = slot

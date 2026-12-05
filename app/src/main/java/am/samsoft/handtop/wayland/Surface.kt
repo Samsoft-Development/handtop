@@ -215,11 +215,13 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
             pendingAttached = false
             val buffer = pendingBuffer
             pendingBuffer = null
-            if (buffer == null) {
-                dropContent()
-            } else {
-                copyFrom(buffer, damageInBuffer(scale, buffer))
-                buffer.release() // the pixels are ours now: the client may reuse its buffer
+            when (buffer) {
+                null -> dropContent()
+                is ShmBuffer -> {
+                    copyFrom(buffer, damageInBuffer(scale, buffer))
+                    buffer.release() // the pixels are ours now: the client may reuse its buffer
+                }
+                else -> Unit // GPU buffers: shown directly (next step); a failed one shows nothing
             }
         }
         pendingSurfaceDamage.clear()
@@ -270,7 +272,7 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         return out
     }
 
-    private fun copyFrom(buffer: WlBuffer, damage: List<Rect>) {
+    private fun copyFrom(buffer: ShmBuffer, damage: List<Rect>) {
         if (buffer.width <= 0 || buffer.height <= 0) return
         if (buffer.width != bufferWidth || buffer.height != bufferHeight) {
             // New size: start over (the first frame of every buffer is copied whole).
@@ -292,7 +294,7 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         copyToSoftware(buffer)
     }
 
-    private fun copyToSoftware(buffer: WlBuffer) {
+    private fun copyToSoftware(buffer: ShmBuffer) {
         var target = softwareBitmap
         if (target == null || target.width != buffer.width || target.height != buffer.height) {
             target = Bitmap.createBitmap(buffer.width, buffer.height, Bitmap.Config.ARGB_8888)
