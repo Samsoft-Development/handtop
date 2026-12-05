@@ -36,6 +36,15 @@ object Native {
     @JvmStatic external fun hbToJava(handle: Long): HardwareBuffer?
     @JvmStatic external fun hbRelease(handle: Long)
 
+    /**
+     * A buffer a program renders into on the GPU ([ahbFormat]: R8G8B8A8 or R8G8B8X8, see
+     * [SharedBuffers]); 0 on failure. Freed with [hbRelease].
+     */
+    @JvmStatic external fun hbCreateShared(width: Int, height: Int, ahbFormat: Int): Long
+
+    /** `[dma-buf fd, its size in bytes, row pitch in pixels]` of a shared buffer, or null. The fd is the caller's. */
+    @JvmStatic external fun hbExport(handle: Long): LongArray?
+
     /** Copies [count] rects (x, y, w, h in buffer pixels) of an shm buffer into the hardware buffer. */
     @JvmStatic external fun hbBlit(
         handle: Long, poolAddr: Long, poolSize: Int, offset: Int,

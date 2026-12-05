@@ -305,6 +305,102 @@ JNIEXPORT void JNICALL JNI(hbRelease)(JNIEnv *env, jclass cls, jlong handle)
 }
 
 /*
+ * A buffer a program renders into on the GPU (handtop_buffers_v1): format is
+ * AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM or _R8G8B8X8_UNORM. Returns an HbFrame* (no CPU
+ * mapping; hbToJava and hbRelease work on it), or 0.
+ */
+JNIEXPORT jlong JNICALL JNI(hbCreateShared)(JNIEnv *env, jclass cls, jint width, jint height, jint format)
+{
+	(void) env; (void) cls;
+	if (width <= 0 || height <= 0)
+		return 0;
+	AHardwareBuffer_Desc desc;
+	memset(&desc, 0, sizeof(desc));
+	desc.width = (uint32_t) width;
+	desc.height = (uint32_t) height;
+	desc.layers = 1;
+	desc.format = (uint32_t) format;
+	desc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+	AHardwareBuffer *buffer = NULL;
+	if (AHardwareBuffer_allocate(&desc, &buffer) != 0)
+		return 0;
+	AHardwareBuffer_describe(buffer, &desc);
+	HbFrame *frame = calloc(1, sizeof(*frame));
+	if (!frame) {
+		AHardwareBuffer_release(buffer);
+		return 0;
+	}
+	frame->buffer = buffer;
+	frame->stride = (size_t) desc.stride * 4;
+	frame->width = width;
+	frame->height = height;
+	return (jlong) (intptr_t) frame;
+}
+
+/*
+ * The memory of a buffer from hbCreateShared, for another process: { dma-buf fd, its size in
+ * bytes, row pitch in pixels }, or NULL. The fd belongs to the caller.
+ *
+ * The buffer's native handle (sent over a socket pair, the public way to get at it) carries its
+ * fds; on Qualcomm's drivers the first is the pixel memory, the others metadata. That is a
+ * convention, not an API: the caller checks the size before trusting it.
+ */
+JNIEXPORT jlongArray JNICALL JNI(hbExport)(JNIEnv *env, jclass cls, jlong handle)
+{
+	(void) cls;
+	HbFrame *frame = (HbFrame *) (intptr_t) handle;
+	if (!frame)
+		return NULL;
+	int sv[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0)
+		return NULL;
+	int fds[4];
+	int count = 0;
+	if (AHardwareBuffer_sendHandleToUnixSocket(frame->buffer, sv[0]) == 0) {
+		uint8_t data[4096];
+		char ctrl[CMSG_SPACE(sizeof(int) * 4)];
+		struct iovec iov = { data, sizeof(data) };
+		struct msghdr msg;
+		memset(&msg, 0, sizeof(msg));
+		msg.msg_iov = &iov;
+		msg.msg_iovlen = 1;
+		msg.msg_control = ctrl;
+		msg.msg_controllen = sizeof(ctrl);
+		if (recvmsg(sv[1], &msg, MSG_CMSG_CLOEXEC) > 0) {
+			for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
+				if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS)
+					continue;
+				int k = (int) ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+				for (int i = 0; i < k; i++) {
+					int fd;
+					memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+					if (count < 4)
+						fds[count++] = fd;
+					else
+						close(fd);
+				}
+			}
+		}
+	}
+	close(sv[0]);
+	close(sv[1]);
+	if (count == 0)
+		return NULL;
+	for (int i = 1; i < count; i++)
+		close(fds[i]);
+	off_t size = lseek(fds[0], 0, SEEK_END);
+	lseek(fds[0], 0, SEEK_SET);
+	jlongArray out = (*env)->NewLongArray(env, 3);
+	if (!out || size < 0) {
+		close(fds[0]);
+		return NULL;
+	}
+	jlong values[3] = { fds[0], (jlong) size, (jlong) (frame->stride / 4) };
+	(*env)->SetLongArrayRegion(env, out, 0, 3, values);
+	return out;
+}
+
+/*
  * Copies count rectangles (x, y, w, h quadruples in buffer pixels) of a wl_shm buffer into the
  * frame of the same size, swapping red and blue. Returns 0, -1 for a bad buffer, -2 if the
  * buffer cannot be locked.
