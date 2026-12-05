@@ -5,10 +5,10 @@ allocated. With this patch the swapchain asks HandTop for its buffers (dma-bufs)
 images over them and the application renders straight into them: no frame is copied. Without
 the extension, or on any failure, the swapchain takes the usual path (patch 0002: wl_shm).
 build-mesa.sh copies native/protocols/handtop-buffers-v1.xml into src/vulkan/wsi first.
-HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
+HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's buffers failed.
 
---- a/src/vulkan/wsi/meson.build
-+++ b/src/vulkan/wsi/meson.build
+--- a/src/vulkan/wsi/meson.build	2026-12-06 01:33:19.083772400 +0400
++++ b/src/vulkan/wsi/meson.build	2026-12-06 01:34:45.528805800 +0400
 @@ -25,6 +25,9 @@
    links_vulkan_wsi += libloader_wayland_helper
    files_vulkan_wsi += wp_files['linux-drm-syncobj-v1']
@@ -19,8 +19,8 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
  endif
  
  if with_platform_windows
---- a/src/vulkan/wsi/wsi_common_wayland.c
-+++ b/src/vulkan/wsi/wsi_common_wayland.c
+--- a/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 01:33:19.020658000 +0400
++++ b/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 01:49:37.764399400 +0400
 @@ -49,6 +49,7 @@
  #include "linux-drm-syncobj-v1-client-protocol.h"
  #include "tearing-control-v1-client-protocol.h"
@@ -39,7 +39,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
     struct dmabuf_feedback dmabuf_feedback;
  
     struct u_vector color_primaries;
-@@ -167,12 +171,23 @@
+@@ -167,12 +171,25 @@
     unsigned shm_size;
  
     struct wp_linux_drm_syncobj_timeline_v1 *wl_syncobj_timeline[WSI_ES_COUNT];
@@ -51,6 +51,8 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +      uint32_t stride;
 +      uint32_t offset;
 +      bool ready;
++      /* For HANDTOP_WSI_DEBUG: 0 image, 1 memory, 2 imported. */
++      int step;
 +   } handtop;
  };
  
@@ -63,7 +65,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
  };
  
  struct wsi_wl_surface {
-@@ -252,6 +267,10 @@
+@@ -252,6 +269,10 @@
  
     struct wsi_image_timing_request timing_request;
  
@@ -74,7 +76,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
     struct wsi_wl_image images[0];
  };
  VK_DEFINE_NONDISP_HANDLE_CASTS(wsi_wl_swapchain, base.base, VkSwapchainKHR,
-@@ -1497,6 +1516,38 @@
+@@ -1497,6 +1518,38 @@
  #define MESA_WL_FIXES_VERSION 1
  #endif
  
@@ -113,7 +115,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
  static void
  registry_handle_global(void *data, struct wl_registry *registry,
                         uint32_t name, const char *interface, uint32_t version)
-@@ -1526,6 +1577,13 @@
+@@ -1526,6 +1579,13 @@
        }
     }
  
@@ -127,7 +129,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
     if (strcmp(interface, wp_presentation_interface.name) == 0) {
        if (version > 1)
           display->wp_presentation_version = 2;
-@@ -1609,6 +1667,8 @@
+@@ -1609,6 +1669,8 @@
        wp_tearing_control_manager_v1_destroy(display->tearing_control_manager);
     if (display->color_manager)
        wp_color_manager_v1_destroy(display->color_manager);
@@ -136,7 +138,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
     if (display->wl_display_wrapper)
        wl_proxy_wrapper_destroy(display->wl_display_wrapper);
     if (display->queue)
-@@ -3658,6 +3718,13 @@
+@@ -3658,6 +3720,13 @@
        break;
     }
  
@@ -150,7 +152,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
     case WSI_WL_BUFFER_NATIVE: {
        assert(display->wl_dmabuf);
  
-@@ -3732,10 +3799,33 @@
+@@ -3732,10 +3801,33 @@
     return VK_ERROR_OUT_OF_HOST_MEMORY;
  }
  
@@ -184,7 +186,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
        for (uint32_t j = 0; j < WSI_ES_COUNT; j++) {
           if (chain->images[i].wl_syncobj_timeline[j])
              wp_linux_drm_syncobj_timeline_v1_destroy(chain->images[i].wl_syncobj_timeline[j]);
-@@ -3826,6 +3916,242 @@
+@@ -3826,6 +3918,274 @@
     return VK_SUCCESS;
  }
  
@@ -194,6 +196,17 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 + * to the client as dma-bufs: the application renders straight into them and
 + * HandTop shows the very same memory, with no copy on either side.
 + */
++
++/* HANDTOP_WSI_DEBUG=1: why HandTop's buffers were not used, on stderr. */
++static bool
++wsi_wl_handtop_debug_on(void)
++{
++   const char *debug = getenv("HANDTOP_WSI_DEBUG");
++   return debug && strcmp(debug, "1") == 0;
++}
++
++#define wsi_wl_handtop_debug(...) \
++   do { if (wsi_wl_handtop_debug_on()) fprintf(stderr, "handtop-wsi: " __VA_ARGS__); } while (0)
 +
 +static uint32_t
 +wsi_wl_handtop_drm_format(VkFormat vk_format, bool alpha)
@@ -307,9 +320,13 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +   VkMemoryRequirements reqs;
 +   wsi->GetImageMemoryRequirements(chain->device, image->image, &reqs);
 +
++   wl_image->handtop.step = 1;
 +   const off_t dma_buf_size = lseek(wl_image->handtop.fd, 0, SEEK_END);
-+   if (dma_buf_size < 0 || (uint64_t)dma_buf_size < reqs.size)
++   if (dma_buf_size < 0 || (uint64_t)dma_buf_size < reqs.size) {
++      wsi_wl_handtop_debug("the image needs %llu bytes, the dma-buf has %lld\n",
++                           (unsigned long long)reqs.size, (long long)dma_buf_size);
 +      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   }
 +
 +   const VkMemoryDedicatedAllocateInfo dedicated = {
 +      .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO,
@@ -330,10 +347,13 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +   };
 +   result = wsi->AllocateMemory(chain->device, &allocate, &chain->alloc,
 +                                &image->memory);
-+   if (result != VK_SUCCESS)
++   if (result != VK_SUCCESS) {
++      wsi_wl_handtop_debug("importing the dma-buf failed (%d)\n", result);
 +      return result;
++   }
 +
 +   /* The driver owns the fd now. */
++   wl_image->handtop.step = 2;
 +   wl_image->handtop.fd = -1;
 +
 +   image->drm_modifier = DRM_FORMAT_MOD_LINEAR;
@@ -394,10 +414,25 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +   /* The application renders straight into the buffers: no blit. */
 +   if (chain->base.blit.type == WSI_SWAPCHAIN_NO_BLIT)
 +      result = wsi_wl_handtop_configure_image(chain, pCreateInfo);
++   else
++      wsi_wl_handtop_debug("the swapchain wants a blit (%d)\n",
++                           chain->base.blit.type);
 +
-+   for (uint32_t i = 0; i < count && result == VK_SUCCESS; i++)
++   for (uint32_t i = 0; i < count && result == VK_SUCCESS; i++) {
++      chain->images[i].handtop.step = 0;
 +      result = wsi_wl_image_init(chain, &chain->images[i], pCreateInfo,
 +                                 pAllocator);
++      if (result != VK_SUCCESS)
++         wsi_wl_handtop_debug("image %u (format %d, usage 0x%x, stride %u, "
++                              "offset %u) failed at step %d (%d)\n", i,
++                              pCreateInfo->imageFormat,
++                              pCreateInfo->imageUsage,
++                              chain->handtop_plane.rowPitch ?
++                              (unsigned)chain->handtop_plane.rowPitch :
++                              chain->images[i].handtop.stride,
++                              (unsigned)chain->handtop_plane.offset,
++                              chain->images[i].handtop.step, result);
++   }
 +
 +   if (result != VK_SUCCESS)
 +      wsi_wl_swapchain_images_free(chain);
@@ -410,8 +445,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +                      const VkSwapchainCreateInfoKHR *pCreateInfo,
 +                      uint32_t drm_format, uint32_t count, const char *reason)
 +{
-+   const char *debug = getenv("HANDTOP_WSI_DEBUG");
-+   if (!debug || strcmp(debug, "1") != 0)
++   if (!wsi_wl_handtop_debug_on())
 +      return;
 +
 +   if (reason) {
@@ -427,7 +461,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
  static VkResult
  wsi_wl_surface_create_swapchain(VkIcdSurfaceBase *icd_surface,
                                  VkDevice device,
-@@ -3937,13 +4263,37 @@
+@@ -3937,13 +4297,37 @@
  
     chain->color.colorspace = pCreateInfo->imageColorSpace;
  
@@ -466,7 +500,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
        cpu_image_params = (struct wsi_cpu_image_params) {
           .base.image_type = WSI_IMAGE_TYPE_CPU,
        };
-@@ -3992,8 +4342,25 @@
+@@ -3992,8 +4376,26 @@
  
     result = wsi_swapchain_init(wsi_device, &chain->base, device,
                                 pCreateInfo, image_params, pAllocator);
@@ -477,6 +511,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
 +         if (result != VK_SUCCESS)
 +            wsi_swapchain_finish(&chain->base);
 +      } else {
++         wsi_wl_handtop_debug("swapchain setup failed (%d)\n", result);
 +         wsi_wl_handtop_drop_buffers(chain, num_images);
 +      }
 +      if (result != VK_SUCCESS) {
@@ -492,7 +527,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
  
     bool alpha = pCreateInfo->compositeAlpha ==
                        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
-@@ -4122,10 +4489,13 @@
+@@ -4122,10 +4524,13 @@
     }
  
     for (uint32_t i = 0; i < chain->base.image_count; i++) {
@@ -510,7 +545,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr.
        chain->images[i].busy = false;
     }
  
-@@ -4139,6 +4509,9 @@
+@@ -4139,6 +4544,9 @@
  fail_free_wl_images:
     wsi_wl_swapchain_images_free(chain);
  fail_free_wl_chain:
