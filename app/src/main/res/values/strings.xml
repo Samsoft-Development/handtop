@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HandTop</string>
+    <string name="app_name" translatable="false">HandTop</string>
     <string name="start_menu">Start</string>
     <string name="app_terminal_linux">Linux Terminal</string>
     <string name="app_terminal_android">Android Terminal</string>
@@ -25,7 +25,7 @@
     <string name="status_network">Network and internet</string>
     <string name="status_no_network">No network</string>
     <string name="status_airplane">Airplane mode</string>
-    <string name="status_percent">%1$d%%</string>
+    <string name="status_percent" translatable="false">%1$d%%</string>
     <string name="status_battery">Battery %1$d%%</string>
     <string name="status_battery_charging">Battery %1$d%%, charging</string>
     <string name="status_battery_settings">Battery</string>
@@ -146,7 +146,7 @@
     <string name="settings_scale_status">This screen (%1$s): %2$d%%. Linux programs: scale ×%3$d.</string>
     <string name="settings_scale_phone">phone</string>
     <string name="settings_scale_desktop">DeX / monitor</string>
-    <string name="settings_scale_size">%1$d×%2$d</string>
+    <string name="settings_scale_size" translatable="false">%1$d×%2$d</string>
     <!-- Desktop: wallpaper and shortcuts -->
     <string name="settings_cat_display">Display</string>
     <string name="settings_cat_desktop">Desktop</string>

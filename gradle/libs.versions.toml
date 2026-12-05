@@ -1,12 +1,12 @@
 [versions]
-agp = "9.4.0"
-coreKtx = "1.19.0"
-annotation = "1.9.1"
+agp = "9.5.3"
+coreKtx = "1.19.1"
+annotation = "1.11.0"
 androidsvg = "1.4"
 junit = "4.13.2"
 # The built-in music player (Apache 2.0).
 media3 = "1.11.1"
-xz = "1.10"
+xz = "1.12"
 # Shared Android config
 compileSdk = "37"
 minSdk = "26"
@@ -25,7 +25,7 @@ androidx-media3-session = { group = "androidx.media3", name = "media3-session", 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 tukaani-xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
 # The real org.json for JVM unit tests (Android's is a stub there).
-org-json = { group = "org.json", name = "json", version = "20240303" }
+org-json = { group = "org.json", name = "json", version = "20260814" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

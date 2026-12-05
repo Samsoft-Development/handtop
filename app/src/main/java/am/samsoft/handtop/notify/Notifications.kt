@@ -1,5 +1,6 @@
 package am.samsoft.handtop.notify
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityOptions
 import android.app.Notification
@@ -16,6 +17,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import am.samsoft.handtop.service.NotificationsService
 
+// [service] is set only while Android has the listener service connected.
+@SuppressLint("StaticFieldLeak")
 /**
  * The phone's current notifications as HandTop shows them (taskbar + notification center).
  * Filled by [NotificationsService] while the user has granted notification access; main

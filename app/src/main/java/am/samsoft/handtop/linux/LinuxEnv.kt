@@ -248,7 +248,7 @@ object LinuxEnv {
         GpuDrivers.register(context)
 
         val storage = if (hasStorageAccess(context)) {
-            listOf("-b", "/storage", "-b", "${Environment.getExternalStorageDirectory().absolutePath}:/sdcard")
+            listOf("-b", "/storage", "-b", "${Environment.getExternalStorageDirectory().absolutePath}:${LinuxPaths.PHONE}")
         } else {
             emptyList()
         }

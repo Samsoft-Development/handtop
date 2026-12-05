@@ -1,6 +1,7 @@
 package am.samsoft.handtop
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -487,7 +488,10 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         super.onDestroy()
     }
 
-    @Deprecated("Used only below Android 13")
+    // Android 8–15: HandTop does not opt in to predictive back there, so back comes here. Android
+    // 16 no longer calls this and sends keys and gestures alike to the callback set in onCreate.
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Android 16 calls the OnBackInvokedCallback instead")
     override fun onBackPressed() = onBack()
 
     /** Back closes what is open, else minimizes the active window (never quits the desktop). */

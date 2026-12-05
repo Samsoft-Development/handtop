@@ -1,5 +1,6 @@
 package am.samsoft.handtop.windows
 
+import am.samsoft.handtop.linux.LinuxPaths
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -18,7 +19,7 @@ object WindowsPrefix {
     const val DIR = "root/.wine"
     /** Wine names the user's folder after USER, which HandTop sets to root. */
     private const val USER_DIR = "$DIR/drive_c/users/root"
-    private const val PHONE = "/sdcard"
+    private const val PHONE = LinuxPaths.PHONE
 
     /** Windows folder → the phone's folder (Android's standard names), in this order. */
     private val FOLDERS = listOf(
