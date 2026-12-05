@@ -29,6 +29,13 @@ interface WindowContent {
     /** The window was closed and removed from the desktop; release resources here. */
     fun onClosed() {}
 
+    /**
+     * The desktop goes away with this window still open: a theme or scale change, or a move to
+     * or from DeX, builds it again. What the window shows goes on (programs, sessions, music);
+     * drop what long-lived objects hold of this content, or they keep the old desktop in memory.
+     */
+    fun onDesktopDestroyed() {}
+
     /** Back would do something inside the window ([back]) instead of minimizing it. */
     val takesBack: Boolean get() = false
 

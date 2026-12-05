@@ -508,7 +508,11 @@ class SettingsContent(
     /** Called when the window is activated and when HandTop comes back from Settings. */
     override fun onActivated() = refresh()
 
-    override fun onClosed() {
+    override fun onClosed() = stopListening()
+
+    override fun onDesktopDestroyed() = stopListening()
+
+    private fun stopListening() {
         LinuxInstaller.removeListener(listener)
         LinuxSetup.removeListener(setupListener)
         WindowsSetup.removeListener(windowsListener)

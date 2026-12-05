@@ -476,11 +476,14 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         ScreenKeeper.onChange = null
         WaylandServer.get(this).let { if (it.host === this) it.host = null }
         startMenu?.dismiss()
+        // Menus and the notification center let go of their listeners when dismissed; Android
+        // would only remove their windows.
+        Popups.showing().forEach { it.dismiss() }
         // Sessions stay alive in TermSessions; just drop references to this activity's views.
         TermSessions.hosts.forEach { it.ui = null }
-        // The Music window holds listeners on the player and Android's catalog: drop them with the
-        // activity (the music plays on; a re-created activity opens the window again).
-        area.windows.filter { it.content is MusicContent }.forEach { it.content.onClosed() }
+        // Open windows are subscribed to long-lived objects (Settings to the Linux setup, Music
+        // to the player…): unsubscribed, the old desktop can go (every theme switch kept one).
+        area.windows.forEach { it.content.onDesktopDestroyed() }
         super.onDestroy()
     }
 

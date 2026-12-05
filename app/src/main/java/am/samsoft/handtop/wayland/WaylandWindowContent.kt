@@ -335,13 +335,20 @@ class WaylandWindowContent(
     override fun onResizeEnded() = toplevel.resizeEnded()
 
     override fun onClosed() {
+        letGoOfServer()
+        popupLayer.unregister(this)
+        if (server.seat.keyboardFocus === toplevel.surface) server.seat.setKeyboardFocus(null)
+    }
+
+    /** The program goes on; the re-created desktop gives its window a new view. */
+    override fun onDesktopDestroyed() = letGoOfServer()
+
+    private fun letGoOfServer() {
         server.textInputs.removeListener(textInputListener)
         server.textInputs.removeCommitListener(textInputCommitListener)
         server.keyLatch.removeListener(latchListener)
-        popupLayer.unregister(this)
         if (toplevel.view === this) toplevel.view = null
         toplevel.surface.onCommit = null
-        if (server.seat.keyboardFocus === toplevel.surface) server.seat.setKeyboardFocus(null)
     }
 
     // ---- ToplevelView ----

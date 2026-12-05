@@ -301,6 +301,9 @@ class MusicContent(context: Context, private val actions: Actions) : LinearLayou
         }
     }
 
+    /** The music plays on; a re-created desktop opens the window again. */
+    override fun onDesktopDestroyed() = onClosed()
+
     override fun onClosed() {
         if (closed) return
         closed = true
