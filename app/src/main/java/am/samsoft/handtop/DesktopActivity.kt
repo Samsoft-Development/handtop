@@ -74,6 +74,7 @@ import am.samsoft.handtop.shell.Taskbar
 import am.samsoft.handtop.shell.OrientationChoice
 import am.samsoft.handtop.shell.PhoneOrientation
 import am.samsoft.handtop.wm.PortraitWindows
+import am.samsoft.handtop.wm.HelperWindows
 import am.samsoft.handtop.shell.start.StartLists
 import am.samsoft.handtop.shell.start.StartMenu
 import am.samsoft.handtop.shell.start.StartRules
@@ -108,6 +109,7 @@ import am.samsoft.handtop.wayland.ScreenKeeper
 import am.samsoft.handtop.wayland.Toplevel
 import am.samsoft.handtop.wayland.WaylandServer
 import am.samsoft.handtop.wayland.WaylandWindowContent
+import am.samsoft.handtop.wayland.XdgToplevel
 import am.samsoft.handtop.wm.DesktopArea
 import am.samsoft.handtop.widgets.WidgetHost
 import am.samsoft.handtop.wm.DesktopWindow
@@ -697,14 +699,33 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         window.decorated = toplevel.serverSideDecorations
         showLinuxIcon(window, toplevel)
         window.resizable = !toplevel.fixedSize
-        // Dialogs open over the window they belong to.
-        val parent = toplevel.parent?.let { p ->
-            area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel === p }
-        }
         // Size the window around what the program drew (in view pixels).
         val g = toplevel.visibleGeometry()
         val s = toplevel.pixelScale
-        area.addWindow(window, g.width() * s, g.height() * s, parent)
+        // A program's word list and the like (Wine maps them as untitled toplevels) must not take
+        // the keyboard from the window being typed in: it opens under that window's caret.
+        val keyboard = WaylandServer.get(this).seat.keyboardFocus
+        val typingIn = area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel?.surface === keyboard }
+        window.helper = toplevel is XdgToplevel &&
+            HelperWindows.isHelper(toplevel.title, keyboard?.client === toplevel.client, g.height() * s, area.height)
+        // Dialogs open over the window they belong to.
+        val parent = if (window.helper) typingIn else toplevel.parent?.let { p ->
+            area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel === p }
+        }
+        val caret = if (window.helper) typingIn?.let { caretOnDesktop(it) } else null
+        area.addWindow(window, g.width() * s, g.height() * s, parent, caret)
+    }
+
+    /** The caret shown in [window], in the desktop's pixels; null if it shows none. */
+    private fun caretOnDesktop(window: DesktopWindow): Rect? {
+        val content = window.content as? WaylandWindowContent ?: return null
+        val caret = content.caretInView() ?: return null
+        val at = IntArray(2)
+        val origin = IntArray(2)
+        content.view.getLocationInWindow(at)
+        area.getLocationInWindow(origin)
+        caret.offset(at[0] - origin[0], at[1] - origin[1])
+        return caret
     }
 
     /** The program's own icon, from its menu entry (app id = desktop file id, usually). */

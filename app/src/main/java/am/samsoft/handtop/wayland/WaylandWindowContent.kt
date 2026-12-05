@@ -174,6 +174,17 @@ class WaylandWindowContent(
 
     private fun ownTextInput() = server.textInputs.active()?.takeIf { it.client === toplevel.client }
 
+    /** The caret this window's program shows, in this view's pixels; null if it shows none here. */
+    fun caretInView(): Rect? {
+        val input = ownTextInput() ?: return null
+        if (input.cursorHeight <= 0 || input.focused !== toplevel.surface) return null
+        val g = toplevel.visibleGeometry()
+        val s = scale
+        val x = (input.cursorX - g.left) * s
+        val y = (input.cursorY - g.top) * s
+        return Rect(x, y, x + s, y + input.cursorHeight * s)
+    }
+
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         keysOnly = server.keyLatch.holdsShortcut()
         WaylandInputConnection.editorInfo(outAttrs, server.textInputs.active(), keysOnly)
