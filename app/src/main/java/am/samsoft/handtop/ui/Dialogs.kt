@@ -26,7 +26,10 @@ fun Context.dialogBuilder(): AlertDialog.Builder {
  */
 fun showDialog(builder: AlertDialog.Builder): AlertDialog {
     val dialog = builder.create()
-    // Above the keyboard when it is up, so a field near the bottom stays visible.
+    // Above the keyboard when it is up, so a field near the bottom stays visible. Deprecated
+    // since Android 11 in favour of keyboard insets, which fit a full-screen window; a dialog is
+    // a floating window, and for those the flag still moves it and has no replacement.
+    @Suppress("DEPRECATION")
     dialog.window?.setSoftInputMode(
         WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
     )

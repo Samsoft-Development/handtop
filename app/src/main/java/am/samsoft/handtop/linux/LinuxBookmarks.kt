@@ -42,7 +42,7 @@ object LinuxBookmarks {
             Triple(Environment.DIRECTORY_MOVIES, R.string.files_movies, "folder-videos"),
         ).filter { (dir, _, _) -> dir.isEmpty() || File(phone, dir).isDirectory }
             .map { (dir, label, icon) ->
-                Folder(if (dir.isEmpty()) "file:///sdcard" else "file:///sdcard/$dir", context.getString(label), icon)
+                Folder(if (dir.isEmpty()) "file://${LinuxPaths.PHONE}" else "file://${LinuxPaths.PHONE}/$dir", context.getString(label), icon)
             }
         updateGtk(rootfs, wanted)
         updateKde(rootfs, wanted)

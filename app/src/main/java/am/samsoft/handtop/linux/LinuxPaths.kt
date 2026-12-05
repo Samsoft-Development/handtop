@@ -7,6 +7,10 @@ import java.net.URISyntaxException
 /** Where a path a Linux program names is on Android (the reverse of FilePlaces.linuxPath). */
 object LinuxPaths {
 
+    /** Where Linux programs see the phone's storage: proot binds Android's shared storage here. */
+    @Suppress("SdCardPath")
+    const val PHONE = "/sdcard"
+
     /**
      * The Android file for absolute Linux [path]: /sdcard is the phone ([phone]) and /storage
      * its cards (only with "All files access", [storageAccess]); everything else is inside the

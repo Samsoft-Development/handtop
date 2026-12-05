@@ -91,6 +91,8 @@ class TextInput(client: Client, id: Int) : Resource(client, id, 1) {
         private set
 
     /** The caret the program last committed, in its focused surface's coordinates (height 0: none). */
+    var cursorX = 0
+        private set
     var cursorY = 0
         private set
     var cursorHeight = 0
@@ -103,6 +105,7 @@ class TextInput(client: Client, id: Int) : Resource(client, id, 1) {
     private var pendingEnabled = false
     private var pendingHint = 0
     private var pendingPurpose = 0
+    private var pendingCursorX = 0
     private var pendingCursorY = 0
     private var pendingCursorHeight = 0
     private var pendingSurrounding: SurroundingText? = null
@@ -129,7 +132,7 @@ class TextInput(client: Client, id: Int) : Resource(client, id, 1) {
             4 -> r.uint() // set_text_change_cause
             5 -> { pendingHint = r.uint(); pendingPurpose = r.uint() } // set_content_type
             6 -> { // set_cursor_rectangle(x, y, width, height)
-                r.int()
+                pendingCursorX = r.int()
                 pendingCursorY = r.int()
                 r.int()
                 pendingCursorHeight = r.int()
@@ -145,6 +148,7 @@ class TextInput(client: Client, id: Int) : Resource(client, id, 1) {
         enabled = pendingEnabled
         contentHint = pendingHint
         contentPurpose = pendingPurpose
+        cursorX = pendingCursorX
         cursorY = pendingCursorY
         cursorHeight = pendingCursorHeight
         surrounding = pendingSurrounding

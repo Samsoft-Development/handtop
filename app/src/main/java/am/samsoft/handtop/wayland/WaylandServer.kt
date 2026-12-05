@@ -1,5 +1,6 @@
 package am.samsoft.handtop.wayland
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -256,6 +257,8 @@ class WaylandServer private constructor(private val app: Context) {
         /** Xwayland's socket in the same directory (see [Client.isXwayland]). */
         const val X11_SOCKET_NAME = "wayland-x11"
 
+        // Holds the application context only, never an activity.
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: WaylandServer? = null
 

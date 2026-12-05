@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Downloading the Linux root filesystem; network access for Linux programs. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -29,8 +30,13 @@
         </intent>
     </queries>
 
+    <!-- No backups and no copying to a new phone (Android 12+ ignores allowBackup for that): the
+         Linux system is gigabytes, and its links and permissions would not survive the copy.
+         Below Android 12 allowBackup="false" covers both, so no fullBackupContent. -->
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:ignore="DataExtractionRules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -87,10 +93,12 @@
         </provider>
 
         <!-- The music player: its media session serves the notification, the lock screen, headset and
-             Bluetooth buttons and HandTop's player widget. -->
+             Bluetooth buttons and HandTop's player widget. Exported for those controllers; tracks
+             are taken only from HandTop itself (MusicRules.acceptsItems). -->
         <service
             android:name=".music.MusicService"
             android:exported="true"
+            tools:ignore="ExportedService"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

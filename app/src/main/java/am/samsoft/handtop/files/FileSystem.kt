@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.annotation.DrawableRes
 import am.samsoft.handtop.R
 import am.samsoft.handtop.linux.LinuxEnv
+import am.samsoft.handtop.linux.LinuxPaths
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -73,7 +74,7 @@ object FilePlaces {
         if (path.startsWith("$rootfs/")) return path.removePrefix(rootfs)
         if (!LinuxEnv.hasStorageAccess(context)) return null
         val phone = phoneRoot().absolutePath
-        if (path == phone || path.startsWith("$phone/")) return "/sdcard" + path.removePrefix(phone)
+        if (path == phone || path.startsWith("$phone/")) return LinuxPaths.PHONE + path.removePrefix(phone)
         if (path.startsWith("/storage/")) return path
         return null
     }

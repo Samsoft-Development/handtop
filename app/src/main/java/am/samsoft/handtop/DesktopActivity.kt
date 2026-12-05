@@ -1,6 +1,7 @@
 package am.samsoft.handtop
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -27,6 +28,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -72,6 +74,7 @@ import am.samsoft.handtop.shell.Taskbar
 import am.samsoft.handtop.shell.OrientationChoice
 import am.samsoft.handtop.shell.PhoneOrientation
 import am.samsoft.handtop.wm.PortraitWindows
+import am.samsoft.handtop.wm.HelperWindows
 import am.samsoft.handtop.shell.start.StartLists
 import am.samsoft.handtop.shell.start.StartMenu
 import am.samsoft.handtop.shell.start.StartRules
@@ -106,6 +109,7 @@ import am.samsoft.handtop.wayland.ScreenKeeper
 import am.samsoft.handtop.wayland.Toplevel
 import am.samsoft.handtop.wayland.WaylandServer
 import am.samsoft.handtop.wayland.WaylandWindowContent
+import am.samsoft.handtop.wayland.XdgToplevel
 import am.samsoft.handtop.wm.DesktopArea
 import am.samsoft.handtop.widgets.WidgetHost
 import am.samsoft.handtop.wm.DesktopWindow
@@ -119,6 +123,7 @@ import am.samsoft.handtop.wm.WindowContent
 class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     private lateinit var root: FrameLayout
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateLinuxKeys() }
     private lateinit var column: LinearLayout
     private lateinit var area: DesktopArea
     private lateinit var taskbar: Taskbar
@@ -280,7 +285,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
         root = FrameLayout(this).apply { addView(column) }
         // The keyboard follows the focus: so does the key row (a search field over a Linux window).
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> updateLinuxKeys() }
+        // Only while the desktop is in the window: a re-creation (theme, scale) hands the window
+        // to the new activity, and a listener left there kept every old desktop in memory.
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+            override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+        })
         setContentView(root)
         touchpad = Touchpad(root) { x, y -> taskbar.isKeyboardButtonAt(x, y) }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> touchpad.resize() }
@@ -476,15 +486,21 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         ScreenKeeper.onChange = null
         WaylandServer.get(this).let { if (it.host === this) it.host = null }
         startMenu?.dismiss()
+        // Menus and the notification center let go of their listeners when dismissed; Android
+        // would only remove their windows.
+        Popups.showing().forEach { it.dismiss() }
         // Sessions stay alive in TermSessions; just drop references to this activity's views.
         TermSessions.hosts.forEach { it.ui = null }
-        // The Music window holds listeners on the player and Android's catalog: drop them with the
-        // activity (the music plays on; a re-created activity opens the window again).
-        area.windows.filter { it.content is MusicContent }.forEach { it.content.onClosed() }
+        // Open windows are subscribed to long-lived objects (Settings to the Linux setup, Music
+        // to the player…): unsubscribed, the old desktop can go (every theme switch kept one).
+        area.windows.forEach { it.content.onDesktopDestroyed() }
         super.onDestroy()
     }
 
-    @Deprecated("Used only below Android 13")
+    // Android 8–15: HandTop does not opt in to predictive back there, so back comes here. Android
+    // 16 no longer calls this and sends keys and gestures alike to the callback set in onCreate.
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Android 16 calls the OnBackInvokedCallback instead")
     override fun onBackPressed() = onBack()
 
     /** Back closes what is open, else minimizes the active window (never quits the desktop). */
@@ -683,14 +699,33 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         window.decorated = toplevel.serverSideDecorations
         showLinuxIcon(window, toplevel)
         window.resizable = !toplevel.fixedSize
-        // Dialogs open over the window they belong to.
-        val parent = toplevel.parent?.let { p ->
-            area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel === p }
-        }
         // Size the window around what the program drew (in view pixels).
         val g = toplevel.visibleGeometry()
         val s = toplevel.pixelScale
-        area.addWindow(window, g.width() * s, g.height() * s, parent)
+        // A program's word list and the like (Wine maps them as untitled toplevels) must not take
+        // the keyboard from the window being typed in: it opens under that window's caret.
+        val keyboard = WaylandServer.get(this).seat.keyboardFocus
+        val typingIn = area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel?.surface === keyboard }
+        window.helper = toplevel is XdgToplevel &&
+            HelperWindows.isHelper(toplevel.title, keyboard?.client === toplevel.client, g.height() * s, area.height)
+        // Dialogs open over the window they belong to.
+        val parent = if (window.helper) typingIn else toplevel.parent?.let { p ->
+            area.windows.firstOrNull { (it.content as? WaylandWindowContent)?.toplevel === p }
+        }
+        val caret = if (window.helper) typingIn?.let { caretOnDesktop(it) } else null
+        area.addWindow(window, g.width() * s, g.height() * s, parent, caret)
+    }
+
+    /** The caret shown in [window], in the desktop's pixels; null if it shows none. */
+    private fun caretOnDesktop(window: DesktopWindow): Rect? {
+        val content = window.content as? WaylandWindowContent ?: return null
+        val caret = content.caretInView() ?: return null
+        val at = IntArray(2)
+        val origin = IntArray(2)
+        content.view.getLocationInWindow(at)
+        area.getLocationInWindow(origin)
+        caret.offset(at[0] - origin[0], at[1] - origin[1])
+        return caret
     }
 
     /** The program's own icon, from its menu entry (app id = desktop file id, usually). */

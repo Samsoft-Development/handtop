@@ -127,6 +127,8 @@ class DesktopArea(context: Context) : ViewGroup(context) {
         val contentHeight: Int,
         val parent: DesktopWindow?,
         val cascade: Int,
+        /** A helper's caret (desktop pixels): it opens under it. */
+        val caret: Rect? = null,
     )
 
     /** Windows added before the area had a size (see [addWindow]). */
@@ -176,7 +178,13 @@ class DesktopArea(context: Context) : ViewGroup(context) {
         var top = dpi(24) + offset
         if (left + ww > aw) left = max(0, aw - ww)
         if (top + wh > ah) top = max(0, ah - wh)
-        if (p.parent != null || !window.resizable) {
+        if (p.caret != null) {
+            // The keyboard may cover the bottom of the desktop: stay above it.
+            val visible = if (height > 0) height else ah
+            val (x, y) = HelperWindows.underCaret(p.caret.left, p.caret.top, p.caret.bottom, ww, wh, aw, visible)
+            left = x
+            top = y
+        } else if (p.parent != null || !window.resizable) {
             val over = Rect()
             if (p.parent != null && !p.parent.minimized) frameOf(p.parent, aw, ah, over) else over.set(0, 0, aw, ah)
             left = (over.centerX() - ww / 2).coerceIn(0, max(0, aw - ww))
@@ -188,16 +196,19 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     /**
      * Shows [window]. With [contentWidth] / [contentHeight] (pixels) the floating window is
      * sized around that content, e.g. the size a Linux program asked for. A window with a
-     * [parent] (a dialog) opens centered over it and stays floating even on a phone.
+     * [parent] (a dialog) opens centered over it and stays floating even on a phone. A
+     * [DesktopWindow.helper] opens under [caret] (desktop pixels), if given, and is not activated:
+     * the keyboard stays with the window being typed in.
      */
     fun addWindow(
         window: DesktopWindow,
         contentWidth: Int = 0,
         contentHeight: Int = 0,
         parent: DesktopWindow? = null,
+        caret: Rect? = null,
     ) {
-        val dialog = parent != null || !window.resizable
-        val placement = Placement(window, contentWidth, contentHeight, parent, if (dialog) 0 else cascadeStep++)
+        val dialog = parent != null || !window.resizable || window.helper
+        val placement = Placement(window, contentWidth, contentHeight, parent, if (dialog) 0 else cascadeStep++, caret)
         place(placement)
         // Before the desktop's first layout (the activity is being created) its size is only
         // guessed and the icons aren't laid out yet: place the window again once they are.
@@ -213,7 +224,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
 
         openOrder += window
         addView(window)
-        activate(window)
+        if (!window.helper) activate(window)
     }
 
     fun activate(window: DesktopWindow?) {
@@ -299,10 +310,11 @@ class DesktopArea(context: Context) : ViewGroup(context) {
         listener?.onWindowsChanged()
     }
 
+    /** The window to activate when the active one goes: never a helper, it would take the keyboard. */
     private fun topmostVisible(): DesktopWindow? {
         for (i in childCount - 1 downTo 0) {
             val c = getChildAt(i)
-            if (c is DesktopWindow && c.visibility == View.VISIBLE) return c
+            if (c is DesktopWindow && c.visibility == View.VISIBLE && !c.helper) return c
         }
         return null
     }

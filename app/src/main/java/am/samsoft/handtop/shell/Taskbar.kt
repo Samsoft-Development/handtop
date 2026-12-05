@@ -193,7 +193,8 @@ class Taskbar(
 
     override fun onWindowsChanged() {
         strip.removeAllViews()
-        for (w in area.windows) strip.addView(windowButton(w))
+        // Helpers (a program's word list and the like) come and go while typing: no button.
+        for (w in area.windows) if (!w.helper) strip.addView(windowButton(w))
     }
 
     private fun windowButton(w: DesktopWindow): View {

@@ -153,7 +153,11 @@ class LinuxSetupContent(
 
     override fun onActivated() = render()
 
-    override fun onClosed() {
+    override fun onClosed() = stopListening()
+
+    override fun onDesktopDestroyed() = stopListening()
+
+    private fun stopListening() {
         LinuxInstaller.removeListener(listener)
         LinuxSetup.removeListener(setupListener)
     }

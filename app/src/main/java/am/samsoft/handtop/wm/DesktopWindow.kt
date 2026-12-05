@@ -197,6 +197,16 @@ class DesktopWindow(
     var dialogParent: DesktopWindow? = null
 
     /**
+     * A program's small helper beside the window being typed in (see [HelperWindows]): opens
+     * without taking the keyboard and has no taskbar button. A click still activates it.
+     */
+    var helper = false
+        set(value) {
+            field = value
+            applyStyle()
+        }
+
+    /**
      * Portrait mode on a phone's screen (not for dialogs): the window stays full screen — no
      * maximize button, no moving by the title, no double tap to restore.
      */
@@ -227,7 +237,7 @@ class DesktopWindow(
         setPadding(pad, pad, pad, pad)
         titleView.setTextColor(if (isActiveWindow) Palette.TITLE_TEXT_ACTIVE else Palette.TITLE_TEXT_INACTIVE)
         iconView.alpha = if (isActiveWindow) 1f else 0.6f
-        elevation = if (!theme.shadows) 0f else if (isActiveWindow) dp(18f) else dp(6f)
+        elevation = if (!theme.shadows) 0f else if (HelperWindows.raised(isActiveWindow, helper)) dp(18f) else dp(6f)
         maximizeButton.setTitleGlyph(if (mode == Mode.MAXIMIZED) R.drawable.ic_win_restore else R.drawable.ic_win_maximize)
         invalidateOutline()
     }

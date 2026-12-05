@@ -348,6 +348,10 @@ class FilesContent(
         openWindows -= this
     }
 
+    override fun onDesktopDestroyed() {
+        openWindows -= this
+    }
+
     override val takesBack: Boolean get() = selection.touchMode || searching
 
     /** Back ends picking files, then the search. */

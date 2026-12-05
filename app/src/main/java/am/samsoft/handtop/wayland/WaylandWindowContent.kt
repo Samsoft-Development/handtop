@@ -174,6 +174,17 @@ class WaylandWindowContent(
 
     private fun ownTextInput() = server.textInputs.active()?.takeIf { it.client === toplevel.client }
 
+    /** The caret this window's program shows, in this view's pixels; null if it shows none here. */
+    fun caretInView(): Rect? {
+        val input = ownTextInput() ?: return null
+        if (input.cursorHeight <= 0 || input.focused !== toplevel.surface) return null
+        val g = toplevel.visibleGeometry()
+        val s = scale
+        val x = (input.cursorX - g.left) * s
+        val y = (input.cursorY - g.top) * s
+        return Rect(x, y, x + s, y + input.cursorHeight * s)
+    }
+
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         keysOnly = server.keyLatch.holdsShortcut()
         WaylandInputConnection.editorInfo(outAttrs, server.textInputs.active(), keysOnly)
@@ -335,13 +346,20 @@ class WaylandWindowContent(
     override fun onResizeEnded() = toplevel.resizeEnded()
 
     override fun onClosed() {
+        letGoOfServer()
+        popupLayer.unregister(this)
+        if (server.seat.keyboardFocus === toplevel.surface) server.seat.setKeyboardFocus(null)
+    }
+
+    /** The program goes on; the re-created desktop gives its window a new view. */
+    override fun onDesktopDestroyed() = letGoOfServer()
+
+    private fun letGoOfServer() {
         server.textInputs.removeListener(textInputListener)
         server.textInputs.removeCommitListener(textInputCommitListener)
         server.keyLatch.removeListener(latchListener)
-        popupLayer.unregister(this)
         if (toplevel.view === this) toplevel.view = null
         toplevel.surface.onCommit = null
-        if (server.seat.keyboardFocus === toplevel.surface) server.seat.setKeyboardFocus(null)
     }
 
     // ---- ToplevelView ----
