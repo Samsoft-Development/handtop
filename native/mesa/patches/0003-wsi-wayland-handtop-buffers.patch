@@ -4,6 +4,8 @@ HandTop shows a window's frames with Android's compositor, which takes only buff
 allocated. With this patch the swapchain asks HandTop for its buffers (dma-bufs), creates linear
 images over them and the application renders straight into them: no frame is copied. Without
 the extension, or on any failure, the swapchain takes the usual path (patch 0002: wl_shm).
+Turnip built for KGSL alone has no libdrm, so Mesa leaves out the DRM image type: the swapchain
+is set up with the CPU image type, then its images are replaced and nothing is copied.
 build-mesa.sh copies native/protocols/handtop-buffers-v1.xml into src/vulkan/wsi first.
 HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's buffers failed.
 
@@ -20,7 +22,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
  
  if with_platform_windows
 --- a/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 01:33:19.020658000 +0400
-+++ b/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 01:49:37.764399400 +0400
++++ b/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 02:03:42.971723100 +0400
 @@ -49,6 +49,7 @@
  #include "linux-drm-syncobj-v1-client-protocol.h"
  #include "tearing-control-v1-client-protocol.h"
@@ -186,7 +188,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
        for (uint32_t j = 0; j < WSI_ES_COUNT; j++) {
           if (chain->images[i].wl_syncobj_timeline[j])
              wp_linux_drm_syncobj_timeline_v1_destroy(chain->images[i].wl_syncobj_timeline[j]);
-@@ -3826,6 +3918,274 @@
+@@ -3826,6 +3918,272 @@
     return VK_SUCCESS;
  }
  
@@ -379,7 +381,6 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
 +   if (result != VK_SUCCESS)
 +      return result;
 +
-+   info->image_type = WSI_IMAGE_TYPE_DRM;
 +   info->create.tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
 +   chain->handtop_plane = (VkSubresourceLayout) {
 +      .offset = chain->images[0].handtop.offset,
@@ -406,17 +407,16 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
 +                             uint32_t count,
 +                             const VkAllocationCallbacks *pAllocator)
 +{
-+   VkResult result = VK_ERROR_FEATURE_NOT_PRESENT;
++   VkResult result;
 +
 +   chain->buffer_type = WSI_WL_BUFFER_HANDTOP;
 +   chain->base.image_count = count;
 +
-+   /* The application renders straight into the buffers: no blit. */
-+   if (chain->base.blit.type == WSI_SWAPCHAIN_NO_BLIT)
-+      result = wsi_wl_handtop_configure_image(chain, pCreateInfo);
-+   else
-+      wsi_wl_handtop_debug("the swapchain wants a blit (%d)\n",
-+                           chain->base.blit.type);
++   /* The application renders straight into the buffers: no copy into host
++    * memory, which wsi_swapchain_init chose for the CPU image type.
++    */
++   chain->base.blit.type = WSI_SWAPCHAIN_NO_BLIT;
++   result = wsi_wl_handtop_configure_image(chain, pCreateInfo);
 +
 +   for (uint32_t i = 0; i < count && result == VK_SUCCESS; i++) {
 +      chain->images[i].handtop.step = 0;
@@ -461,7 +461,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
  static VkResult
  wsi_wl_surface_create_swapchain(VkIcdSurfaceBase *icd_surface,
                                  VkDevice device,
-@@ -3937,13 +4297,37 @@
+@@ -3937,13 +4295,39 @@
  
     chain->color.colorspace = pCreateInfo->imageColorSpace;
  
@@ -489,13 +489,15 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
     const uint64_t *drm_modifiers = NULL;
 -   if (wsi_device->sw) {
 +   if (handtop) {
-+      /* Images over HandTop's dma-bufs: wsi_wl_handtop_configure_image */
-+      drm_image_params = (struct wsi_drm_image_params) {
-+         .base.image_type = WSI_IMAGE_TYPE_DRM,
-+         .same_gpu = true,
++      /* Images over HandTop's dma-bufs: wsi_wl_handtop_create_images
++       * replaces what wsi_swapchain_init sets up. The CPU image type, since
++       * Turnip built for KGSL alone has no libdrm and so no DRM image type.
++       */
++      cpu_image_params = (struct wsi_cpu_image_params) {
++         .base.image_type = WSI_IMAGE_TYPE_CPU,
 +      };
 +      buffer_type = WSI_WL_BUFFER_HANDTOP;
-+      image_params = &drm_image_params.base;
++      image_params = &cpu_image_params.base;
 +   } else if (wsi_device->sw) {
        cpu_image_params = (struct wsi_cpu_image_params) {
           .base.image_type = WSI_IMAGE_TYPE_CPU,
