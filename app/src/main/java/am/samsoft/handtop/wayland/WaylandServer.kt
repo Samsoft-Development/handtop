@@ -79,6 +79,13 @@ class WaylandServer private constructor(private val app: Context) {
     var outputHeightMm = 0
         private set
 
+    /** The display: density and pixels per inch (its size counts until the desktop's is known). */
+    private val metrics = DisplayMetrics()
+
+    /** The desktop's size in pixels ([DesktopScreen]); 0 until the activity laid it out. */
+    private var desktopWidth = 0
+    private var desktopHeight = 0
+
     init {
         applyDisplay(app.resources.displayMetrics)
     }
@@ -89,6 +96,19 @@ class WaylandServer private constructor(private val app: Context) {
      */
     fun updateDisplay(metrics: DisplayMetrics) {
         if (!applyDisplay(metrics)) return
+        announceDisplay()
+    }
+
+    /** The desktop was laid out at [width] x [height] pixels: that is the screen programs get. */
+    fun updateDesktopSize(width: Int, height: Int) {
+        if (width == desktopWidth && height == desktopHeight) return
+        desktopWidth = width
+        desktopHeight = height
+        if (!applyDisplay(metrics)) return
+        announceDisplay()
+    }
+
+    private fun announceDisplay() {
         Log.i(TAG, "output ${outputWidth}x$outputHeight, scale $scale")
         for (client in clients.toList()) {
             client.resources().filterIsInstance<XdgOutput>().forEach { it.sendInfo(false) }
@@ -99,13 +119,16 @@ class WaylandServer private constructor(private val app: Context) {
     }
 
     private fun applyDisplay(dm: DisplayMetrics): Boolean {
+        if (dm !== metrics) metrics.setTo(dm)
         val newScale = UiScale.waylandScale(dm.density)
-        if (newScale == scale && dm.widthPixels == outputWidth && dm.heightPixels == outputHeight) return false
+        val width = if (desktopWidth > 0) desktopWidth else dm.widthPixels
+        val height = if (desktopHeight > 0) desktopHeight else dm.heightPixels
+        if (newScale == scale && width == outputWidth && height == outputHeight) return false
         scale = newScale
-        outputWidth = dm.widthPixels
-        outputHeight = dm.heightPixels
-        outputWidthMm = (dm.widthPixels / dm.xdpi * 25.4f).toInt()
-        outputHeightMm = (dm.heightPixels / dm.ydpi * 25.4f).toInt()
+        outputWidth = width
+        outputHeight = height
+        outputWidthMm = (width / dm.xdpi * 25.4f).toInt()
+        outputHeightMm = (height / dm.ydpi * 25.4f).toInt()
         return true
     }
 

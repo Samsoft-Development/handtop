@@ -41,6 +41,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import am.samsoft.handtop.files.FileDrag
@@ -104,6 +105,7 @@ import am.samsoft.handtop.ui.selectableBackground
 import am.samsoft.handtop.ui.setThemedIcon
 import am.samsoft.handtop.ui.showDialog
 import am.samsoft.handtop.ui.styleMenuText
+import am.samsoft.handtop.wayland.DesktopScreen
 import am.samsoft.handtop.wayland.PopupLayer
 import am.samsoft.handtop.wayland.ScreenKeeper
 import am.samsoft.handtop.wayland.Toplevel
@@ -132,6 +134,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
     /** The on-screen keyboard is up, and how much of the usual desktop it covers. */
     private var imeUp = false
     private var imeCover = 0
+    /** The system bars the system keeps around the desktop (insets), without the keyboard. */
+    private var bars = Insets.NONE
     private lateinit var wallpaper: WallpaperDrawable
     /** The wallpaper as a layer of its own, so the launchpad can blur it with the rest. */
     private lateinit var wallpaperView: View
@@ -290,6 +294,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         for (v in listOf(root, column, desktop, area)) v.clipChildren = false
         column.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             area.screenHeight = v.height - v.paddingTop - v.paddingBottom
+            // The screen Linux and Windows programs get: what a full screen window covers.
+            DesktopScreen.size(v.width, v.height, bars.left, bars.top, bars.right, bars.bottom)
+                ?.let { (w, h) -> WaylandServer.get(this).updateDesktopSize(w, h) }
         }
         // The keyboard follows the focus: so does the key row (a search field over a Linux window).
         // Only while the desktop is in the window: a re-creation (theme, scale) hands the window
@@ -312,6 +319,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             // few pixels of wallpaper or window frame). Bars only count if the system keeps
             // them, e.g. in a freeform window.
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            this.bars = bars
             val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             column.setPadding(bars.left, bars.top, bars.right, if (imeVisible) ime.bottom else bars.bottom)
