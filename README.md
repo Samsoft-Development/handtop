@@ -98,6 +98,10 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   input, the clipboard, sound, and OpenGL / Direct3D 9 on the GPU work. Microsoft fonts,
   .NET (Wine Mono) and Visual C++ runtimes are optional downloads (see
   [native/windows](native/windows/README.md))
+- **Older Windows games**: true full screen (4:3 games get side bars), mouse capture for mouse
+  look (Ctrl+Alt+G gives the mouse back, a click takes it again), sound about 0.1 s behind.
+  Tested on DeX: AssaultCube, the Quake III Arena demo, Unreal Tournament (OldUnreal) and
+  Trackmania Nations Forever
 - **Sound** from Linux apps (PulseAudio inside Linux, played by Android)
 - **GPU acceleration on Snapdragon** (Adreno): OpenGL 4.6, OpenGL ES 3.2 and Vulkan 1.4 through
   Mesa Turnip + Zink, shipped in the APK (see [native/mesa](native/mesa/README.md))
@@ -125,12 +129,12 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   not been tried yet.
 - GPU acceleration needs a Snapdragon (Adreno) GPU. On other phones Linux programs draw on the CPU,
   which is much slower.
-- Frames of Linux programs are copied through shared memory (no zero-copy yet), so very light
-  scenes stop at a few hundred FPS.
+- Wayland programs on the GPU draw straight into HandTop's buffers; X11 programs still copy
+  their frames through shared memory, so very light X11 scenes stop at a few hundred FPS.
 - Android 12 and newer may stop Linux processes in the background (the "phantom process killer").
   Settings → Android shows its status and how to turn it off.
 - Windows programs: games on DirectX 10/11/12 (DXVK), gamepads and Microsoft Office are not
-  there yet; Alpine cannot run them (Wine for x86 needs glibc). x86 Linux programs (box64 on its
+  there yet; games heavy on the CPU run slower under box64 (Trackmania Nations Forever: ~26 FPS); Alpine cannot run them (Wine for x86 needs glibc). x86 Linux programs (box64 on its
   own) are not offered yet.
 
 ## Support
@@ -152,9 +156,9 @@ The detailed plan and notes are in [docs/ROADMAP.md](docs/ROADMAP.md) (in Russia
 2. Linux userland via proot: Debian / Ubuntu / Alpine / Fedora ✔ (optional chroot with root — to do)
 3. Own Wayland compositor: every Linux app is a separate window on the desktop ✔
 4. Xwayland ✔, clipboard ✔, sound ✔, file sharing
-5. GPU acceleration (Turnip + Zink on Snapdragon) ✔, frames without copying, DeX polish
+5. GPU acceleration (Turnip + Zink on Snapdragon) ✔, frames without copying ✔ (Wayland), DeX polish
 6. Themes: Modern, Classic, Soft and Glossy ✔; a classic look for Linux programs (GTK / Qt / KDE) ✔
-7. Windows programs (box64 + Wine): programs and utilities ✔, older games, Microsoft Office 2010/2016; gamepads
+7. Windows programs (box64 + Wine): programs and utilities ✔, older games ✔, Microsoft Office 2010/2016; gamepads
 
 ## Building
 

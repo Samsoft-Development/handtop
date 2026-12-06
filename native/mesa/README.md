@@ -149,3 +149,16 @@ Frames without copies (package revision 3), in an 800×600 window on DeX, same p
 winewayland) draw through HandTop's buffers with the same colours as before. `glxgears`
 (X11) still takes the copy path (524 fps). Build now beats llvmpipe; clear, an empty frame,
 still loses: what is left there is a cost per frame, not per pixel.
+
+Windows games through Wine (winewayland, wined3d over Zink), full screen 1920×986 on DeX,
+revision 3, phone at Thermal Status 0–2:
+
+| game | API | fps |
+|---|---|---|
+| AssaultCube 1.3, 8 bots | OpenGL | 58–64 |
+| Quake III Arena demo, q3dm17 | OpenGL | 81–93 (the game's cap: 85) |
+| Unreal Tournament (OldUnreal 469f), DM-Agony | Direct3D 9 | 56–70, mean 62.6 |
+| Trackmania Nations Forever, A01-Race | Direct3D 9 | ~26 (CPU-bound in box64; menus 91–98) |
+
+GPU memory stays at or below 0.7 GB in play. Without patch `0004`, AssaultCube's map loads
+grew it to 1.5–4.8 GB.
