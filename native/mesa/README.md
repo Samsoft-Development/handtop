@@ -94,6 +94,14 @@ delete `mesa-<version>/` to start over.
   HandTop) or when a buffer cannot be imported, the swapchain falls back to `0002`'s shared
   memory. `HANDTOP_WSI_DEBUG=1` prints one line per swapchain to stderr
   (`handtop-wsi: shared 800x600 XR24 x4`, or why not). HandTop-specific.
+- `0004-zink-flush-batches-full-of-uploads.patch`: a Zink batch keeps its upload and staging
+  buffers until it is done, and Zink flushed a batch for memory only at 80% of the GPU heap
+  (several GB on a phone), and only at a framebuffer change or a copy. Drawing from client
+  memory about a thousand times while loading a map, AssaultCube piled up 1.4 GB in one batch
+  and Android ended it. On a GPU that shares the system memory, a batch now flushes (and
+  waits) once its upload and staging buffers reach 256 MB (or an eighth of Zink's memory
+  limit), also right after a draw when the render pass keeps its attachments. Candidate for
+  upstream.
 
 ## Running a program by hand
 
