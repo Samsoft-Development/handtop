@@ -103,6 +103,19 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         )
     }
 
+    /**
+     * Sets [out] to the pixels of [bitmap] to draw: the viewport's source, or the whole buffer.
+     * A shared buffer's bitmap is taller than the buffer (SharedBuffers.allocatedHeight).
+     */
+    fun contentInBitmap(out: Rect) {
+        val source = sourceInBuffer()
+        when {
+            source != null -> out.set(source)
+            bufferWidth > 0 && bufferHeight > 0 -> out.set(0, 0, bufferWidth, bufferHeight)
+            else -> bitmap?.let { out.set(0, 0, it.width, it.height) } ?: out.setEmpty()
+        }
+    }
+
     /** Called after each commit (on the main thread), e.g. to redraw the window. */
     var onCommit: (() -> Unit)? = null
 

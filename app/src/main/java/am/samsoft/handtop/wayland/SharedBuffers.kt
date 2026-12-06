@@ -49,6 +49,13 @@ object SharedBuffers {
     fun validSize(width: Int, height: Int) = width in 1..MAX_SIZE && height in 1..MAX_SIZE
 
     /**
+     * The rows allocated for a buffer of [height] rows: a multiple of 4. Turnip (Adreno) copies
+     * between memory and its tile memory in blocks of 16x4 pixels, so it gives an image's last
+     * rows that much room and wants the memory for them. The spare rows are never shown.
+     */
+    fun allocatedHeight(height: Int) = (height + 3) / 4 * 4
+
+    /**
      * Whether programs can be given buffers here: Android 10+ (hardware bitmaps) and a test
      * buffer of each format could be allocated, exported and drawn. Checked once.
      */
@@ -58,14 +65,18 @@ object SharedBuffers {
         reason == null
     }
 
-    /** A buffer of [width] x [height] in [format] with its memory for the program; null on any failure. */
+    /**
+     * A buffer of [width] x [height] in [format] with its memory for the program; null on any
+     * failure. It has [allocatedHeight] rows: the content is its top [height] rows.
+     */
     fun allocate(width: Int, height: Int, format: Format): SharedAllocation? {
         if (!validSize(width, height)) return null
-        val handle = Native.hbCreateShared(width, height, format.ahbFormat)
+        val rows = allocatedHeight(height)
+        val handle = Native.hbCreateShared(width, rows, format.ahbFormat)
         if (handle == 0L) return null
         val export = Native.hbExport(handle)
         val fd = export?.get(0)?.toInt() ?: -1
-        val stride = export?.let { strideBytes(it[1], it[2].toInt(), width, height) }
+        val stride = export?.let { strideBytes(it[1], it[2].toInt(), width, rows) }
         if (stride == null) {
             if (fd >= 0) Native.close(fd)
             Native.hbRelease(handle)

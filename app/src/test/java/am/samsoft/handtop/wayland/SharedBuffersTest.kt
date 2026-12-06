@@ -42,6 +42,13 @@ class SharedBuffersTest {
         assertNull(SharedBuffers.strideBytes(10_000_000, 1000, 1024, 700))
     }
 
+    @Test fun rowsAreAllocatedInFours() {
+        assertEquals(448, SharedBuffers.allocatedHeight(446)) // a Wine window, seen on the S24
+        assertEquals(600, SharedBuffers.allocatedHeight(600))
+        assertEquals(4, SharedBuffers.allocatedHeight(1))
+        assertEquals(8192, SharedBuffers.allocatedHeight(8191))
+    }
+
     @Test fun sizesOutsideOneTo8192AreRefused() {
         assertFalse(SharedBuffers.validSize(0, 600))
         assertFalse(SharedBuffers.validSize(800, -1))
