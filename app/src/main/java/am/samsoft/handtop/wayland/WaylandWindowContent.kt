@@ -413,6 +413,10 @@ class WaylandWindowContent(
     }
 
     override fun onDetachedFromWindow() {
+        // Give the mouse back while the view is still in the window: once it is out, Android
+        // ignores the release, and a game that quit without dropping its lock (Quake III) left
+        // the whole desktop without a pointer.
+        mouseFocusLost()
         popupLayer.unregister(this)
         super.onDetachedFromWindow()
     }
