@@ -24,8 +24,11 @@ object WindowsMenu {
     const val FILE_PREFIX = "handtop-windows-"
     const val CATEGORY = "X-HandTop-Windows"
 
-    /** A Start menu shortcut: its name, the `.lnk` file (a path inside Linux) and what it starts. */
-    data class Shortcut(val name: String, val lnk: String, val target: String)
+    /**
+     * A Start menu shortcut: its name, the `.lnk` file (a path inside Linux), what it starts and
+     * its own icon, if it names one (Windows paths).
+     */
+    data class Shortcut(val name: String, val lnk: String, val target: String, val icon: String? = null)
 
     private val MENU_DIRS = listOf(
         "${WindowsPrefix.DIR}/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs",
@@ -34,6 +37,8 @@ object WindowsMenu {
     private const val APPS = "root/.local/share/applications"
     private const val ICONS = "root/.cache/handtop-windows/icons"
     private const val ICON_PX = 64
+    /** What a program's shortcut may start: a program, or a batch file that starts one (AssaultCube). */
+    private val STARTS = Regex("\\.(exe|bat|cmd)$", RegexOption.IGNORE_CASE)
     /** Uninstallers and the like do not belong in a program menu. */
     private val SKIP = Regex("uninstall|удал", RegexOption.IGNORE_CASE)
 
@@ -46,13 +51,14 @@ object WindowsMenu {
             root.walkTopDown().filter { it.isFile && it.name.endsWith(".lnk", ignoreCase = true) }.forEach { file ->
                 val name = file.name.dropLast(4)
                 if (SKIP.containsMatchIn(name)) return@forEach
-                val target = try {
-                    LnkFile.parse(file.readBytes())?.target
+                val link = try {
+                    LnkFile.parse(file.readBytes())
                 } catch (_: IOException) {
                     null
                 } ?: return@forEach
-                if (!target.endsWith(".exe", ignoreCase = true)) return@forEach
-                found += Shortcut(name, "/" + file.relativeTo(rootfs).invariantSeparatorsPath, target)
+                val target = link.target ?: return@forEach
+                if (!STARTS.containsMatchIn(target)) return@forEach
+                found += Shortcut(name, "/" + file.relativeTo(rootfs).invariantSeparatorsPath, target, link.iconLocation)
             }
         }
         return found.distinctBy { fileName(it) }
@@ -190,9 +196,19 @@ object WindowsMenu {
     }
 
     /**
-     * The program's icon as a PNG inside Linux (made once), or null if it has none: the
-     * package copies the program's .ico out of the .exe, Android decodes it (its largest image).
-     * A program without one is remembered (`<name>.none`), not asked again at every sync.
+     * Where an entry's icon comes from (a Windows path), as in Windows: the shortcut's own icon
+     * when it is an .ico file or a program, else the program it starts; null for neither (icons
+     * inside a .dll need an index HandTop does not read).
+     */
+    fun iconSource(s: Shortcut): String? =
+        s.icon?.takeIf { it.endsWith(".ico", ignoreCase = true) || it.endsWith(".exe", ignoreCase = true) }
+            ?: s.target.takeIf { it.endsWith(".exe", ignoreCase = true) }
+
+    /**
+     * The program's icon as a PNG inside Linux (made once), or null if it has none: an .ico
+     * file is read as it is; from a program, the package copies its .ico out of the .exe.
+     * Android decodes it (its largest image). A program without one is remembered
+     * (`<name>.none`), not asked again at every sync.
      */
     private fun icon(context: Context, rootfs: File, s: Shortcut): String? {
         val name = slug(s.name)
@@ -202,25 +218,32 @@ object WindowsMenu {
         png.parentFile?.mkdirs()
         val none = File(png.parentFile, "$name.none")
         if (none.isFile) return null
-        val exe = WindowsPrefix.linuxPath(rootfs, s.target) ?: return null
+        val source = iconSource(s) ?: return null
+        val file = WindowsPrefix.linuxPath(rootfs, source) ?: return null
+        if (source.endsWith(".ico", ignoreCase = true)) return if (savePng(File(rootfs, file.removePrefix("/")), png)) path else null
         val ico = File(png.parentFile, "$name.ico")
         val log = File(rootfs, "tmp/handtop-windows-menu.log")
         try {
-            val code = DistroCommands.run(context, log, "handtop-windows icon ${shellQuote(exe)} ${shellQuote("/$ICONS/$name.ico")}") { _, _ -> }
+            val code = DistroCommands.run(context, log, "handtop-windows icon ${shellQuote(file)} ${shellQuote("/$ICONS/$name.ico")}") { _, _ -> }
             if (code != 0 || !ico.isFile) {
                 none.writeText("")
                 return null
             }
-            val bitmap = BitmapFactory.decodeFile(ico.path) ?: return null
-            val scaled = Bitmap.createScaledBitmap(bitmap, ICON_PX, ICON_PX, true)
-            png.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            return path
+            return if (savePng(ico, png)) path else null
         } catch (e: IOException) {
             Log.w(TAG, "no icon for ${s.name}", e)
             return null
         } finally {
             ico.delete()
         }
+    }
+
+    /** [ico] decoded and saved as an [ICON_PX] PNG; false when Android cannot read it. */
+    private fun savePng(ico: File, png: File): Boolean {
+        val bitmap = BitmapFactory.decodeFile(ico.path) ?: return false
+        val scaled = Bitmap.createScaledBitmap(bitmap, ICON_PX, ICON_PX, true)
+        png.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return true
     }
 
     private fun slug(name: String): String =

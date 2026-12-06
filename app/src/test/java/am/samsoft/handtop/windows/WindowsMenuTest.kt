@@ -35,6 +35,32 @@ class WindowsMenuTest {
     }
 
     @Test
+    fun batchFileShortcutsAreFound() {
+        // AssaultCube's installer starts the game through a .bat; Windows lists it like any program.
+        copyFixture("AssaultCube 1.3.0.2.lnk", File(programs, "AssaultCube 1.3.0.2/AssaultCube 1.3.0.2.lnk"))
+        val found = WindowsMenu.shortcuts(rootfs)
+        assertEquals(listOf("AssaultCube 1.3.0.2"), found.map { it.name })
+        assertEquals("C:\\Program Files (x86)\\AssaultCube 1.3.0.2\\assaultcube.bat", found[0].target)
+        assertEquals("C:\\Program Files (x86)\\AssaultCube 1.3.0.2\\docs\\images\\favicon.ico", found[0].icon)
+    }
+
+    @Test
+    fun iconComesFromTheShortcutsOwnIconFirst() {
+        // As in Windows: the shortcut's icon (an .ico or a program), else the program it starts.
+        val bat = WindowsMenu.Shortcut("AC", "/ac.lnk", "C:\\AC\\assaultcube.bat", "C:\\AC\\favicon.ico")
+        assertEquals("C:\\AC\\favicon.ico", WindowsMenu.iconSource(bat))
+        val exe = WindowsMenu.Shortcut("7-Zip", "/7z.lnk", "C:\\7-Zip\\7zFM.exe")
+        assertEquals("C:\\7-Zip\\7zFM.exe", WindowsMenu.iconSource(exe))
+        val otherExe = WindowsMenu.Shortcut("Game", "/game.lnk", "C:\\Game\\start.cmd", "C:\\Game\\game.exe")
+        assertEquals("C:\\Game\\game.exe", WindowsMenu.iconSource(otherExe))
+        // Icons inside a .dll need an index HandTop does not read: the program's own icon then.
+        val dll = WindowsMenu.Shortcut("Tool", "/tool.lnk", "C:\\Tool\\tool.exe", "C:\\windows\\system32\\shell32.dll")
+        assertEquals("C:\\Tool\\tool.exe", WindowsMenu.iconSource(dll))
+        val plain = WindowsMenu.Shortcut("Script", "/run.lnk", "C:\\Script\\run.cmd")
+        assertEquals(null, WindowsMenu.iconSource(plain))
+    }
+
+    @Test
     fun uninstallLinksAreSkipped() {
         copyFixture("Notepad++.lnk", File(programs, "Notepad++/Uninstall Notepad++.lnk"))
         copyFixture("Notepad++.lnk", File(programs, "Удалить программу.lnk"))
