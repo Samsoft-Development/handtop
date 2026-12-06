@@ -193,8 +193,6 @@ object GpuDrivers {
         // X11 programs: Xwayland under proot has no DRI3, and GLX then refuses Zink without this.
         "LIBGL_KOPPER_DRI2=1",
         "__GLX_VENDOR_LIBRARY_NAME=handtop",
-        // HandTop takes frames through shared memory (no dmabuf yet); Vulkan presents that way.
-        "MESA_VK_WSI_DEBUG=sw",
     )
 
     /**

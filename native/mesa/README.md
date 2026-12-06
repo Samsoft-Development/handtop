@@ -52,7 +52,8 @@ What the script does:
 1. Installs about 1 GB of build tools: with apt on Debian; with apk on Alpine, as the virtual
    package `.handtop-mesa-build`, which `apk del .handtop-mesa-build` removes again.
 2. Fetches the pinned Mesa release from archive.mesa3d.org and checks its SHA-256.
-3. Applies `patches/`.
+3. Applies `patches/` and copies HandTop's Wayland protocol
+   (`native/protocols/handtop-buffers-v1.xml`) into the source for patch `0003`.
 4. Builds Mesa, installs it into `/opt/handtop-mesa`, and packs that directory as
    `handtop-mesa-<version>-<revision>-<glibc|musl>-arm64.tar.gz` (about 10 MB), with a
    `.sha256`.
@@ -83,6 +84,16 @@ delete `mesa-<version>/` to start over.
   only worked with `MESA_VK_WSI_DEBUG=sw`. With the patch, a terminal opened before the
   drivers were installed, or a program started with a cleaned environment, still gets GPU
   windows. Candidate for upstream.
+- `0003-wsi-wayland-handtop-buffers.patch`: Vulkan windows on HandTop's Wayland draw
+  without copies. When HandTop offers `handtop_buffers_v1`, a swapchain asks it for its
+  buffers (Android hardware buffers, handed over as dma-bufs) and Turnip renders straight
+  into them; HandTop shows them as they are. Each swapchain has at least 4 images, imported
+  as linear images. Turnip built for KGSL alone has no libdrm, so Mesa leaves out its DRM
+  image type: the swapchain is set up with the CPU image type, then its images are
+  replaced and nothing is copied. Without the extension (another compositor, an older
+  HandTop) or when a buffer cannot be imported, the swapchain falls back to `0002`'s shared
+  memory. `HANDTOP_WSI_DEBUG=1` prints one line per swapchain to stderr
+  (`handtop-wsi: shared 800x600 XR24 x4`, or why not). HandTop-specific.
 
 ## Running a program by hand
 
@@ -92,8 +103,9 @@ delete `mesa-<version>/` to start over.
 ```
 
 `handtop-gpu` sets the environment and runs the program; without arguments it prints that
-environment. Frames reach HandTop's windows through shared memory for now
-(`MESA_VK_WSI_DEBUG=sw`), which costs copies. Taking GPU buffers directly is the next step.
+environment. On Wayland, Vulkan programs and OpenGL programs through Zink render straight
+into HandTop's buffers (patch `0003`); X11 programs still send their frames through shared
+memory (MIT-SHM), which costs copies.
 
 ## Measured
 
@@ -112,3 +124,18 @@ was warm after an hour of tests, so expect some spread.
 
 Light scenes are limited by the copies above (and lose to llvmpipe for now). Heavy scenes
 run 10–100× faster.
+
+Frames without copies (package revision 3), in an 800×600 window on DeX, same phone:
+
+| glmark2-es2-wayland | llvmpipe (CPU) | Adreno, revision 2 (copies) | Adreno, revision 3 (no copies) |
+|---|---|---|---|
+| clear | 962 fps | 362 fps | 378 fps |
+| build | 384 fps | 260 fps | 401 fps |
+| refract | — | 174 fps | 235 fps |
+| terrain | — | 117 fps | 125 fps |
+| score (these four) | — | 227 | 283 |
+
+`vkcube` and the Wine test programs (OpenGL and Direct3D 9, 32- and 64-bit, through
+winewayland) draw through HandTop's buffers with the same colours as before. `glxgears`
+(X11) still takes the copy path (524 fps). Build now beats llvmpipe; clear, an empty frame,
+still loses: what is left there is a cost per frame, not per pixel.
