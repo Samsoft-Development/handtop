@@ -12,8 +12,8 @@ class Seat(private val server: WaylandServer) {
     val pointers = ArrayList<WlPointer>()
     val keyboards = ArrayList<WlKeyboard>()
 
-    var pointerFocus: WlSurface? = null
-        private set
+    private val focus = PointerFocus<WlSurface>()
+    val pointerFocus: WlSurface? get() = focus.surface
     var keyboardFocus: WlSurface? = null
         private set
     private var modifiers = 0
@@ -75,7 +75,7 @@ class Seat(private val server: WaylandServer) {
         if (activeLock != null) return // a locked pointer only moves (relativeMotion)
         if (pointerFocus !== surface) {
             pointerLeave()
-            pointerFocus = surface
+            focus.enter(surface)
             val serial = server.nextSerial()
             forPointers(surface) { p ->
                 p.event(0) { uint(serial); obj(surface.id); fixed(x); fixed(y) }
@@ -90,8 +90,7 @@ class Seat(private val server: WaylandServer) {
     }
 
     fun pointerLeave() {
-        val old = pointerFocus ?: return
-        pointerFocus = null
+        val old = focus.leave() ?: return
         val serial = server.nextSerial()
         forPointers(old) { p ->
             p.event(1) { uint(serial); obj(old.id) }
@@ -130,6 +129,10 @@ class Seat(private val server: WaylandServer) {
 
     /** The lock holding the mouse now: no absolute motion meanwhile. */
     private var activeLock: LockedPointer? = null
+        set(value) {
+            field = value
+            focus.held = value != null
+        }
 
     fun lockRequested(lock: LockedPointer) {
         constraints[lock.surface] = lock
@@ -241,7 +244,7 @@ class Seat(private val server: WaylandServer) {
 
     fun surfaceGone(surface: WlSurface) {
         (constraints.remove(surface) as? LockedPointer)?.let { lockGone(it) }
-        if (pointerFocus === surface) pointerFocus = null
+        focus.gone(surface)
         if (keyboardFocus === surface) {
             keyboardFocus = null
             server.textInputs.changed()
