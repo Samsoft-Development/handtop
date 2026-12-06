@@ -242,6 +242,7 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         )
         area.listener = DesktopArea.Listener {
             taskbar.onWindowsChanged()
+            updateTaskbarShown()
             updateLinuxKeys()
         }
         linuxKeys = LinuxKeysBar(this, WaylandServer.get(this)).apply { visibility = View.GONE }
@@ -284,6 +285,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             addView(taskbar, LinearLayout.LayoutParams(MATCH_PARENT, dpi(48)))
         }
         root = FrameLayout(this).apply { addView(column) }
+        // A full screen window reaches below the area, into the taskbar's place: it draws there
+        // when the taskbar hides, and the taskbar draws over it when it shows.
+        for (v in listOf(root, column, desktop, area)) v.clipChildren = false
+        column.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            area.screenHeight = v.height - v.paddingTop - v.paddingBottom
+        }
         // The keyboard follows the focus: so does the key row (a search field over a Linux window).
         // Only while the desktop is in the window: a re-creation (theme, scale) hands the window
         // to the new activity, and a listener left there kept every old desktop in memory.
@@ -308,9 +315,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
             val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             column.setPadding(bars.left, bars.top, bars.right, if (imeVisible) ime.bottom else bars.bottom)
-            // While typing on a phone every pixel counts: hide the taskbar.
-            taskbar.visibility = if (imeVisible) View.GONE else View.VISIBLE
             imeUp = imeVisible
+            updateTaskbarShown()
             imeCover = ime.bottom - bars.bottom - taskbar.layoutParams.height
             startMenuView?.onKeyboard(imeVisible, ime.bottom)
             updateLinuxKeys()
@@ -533,6 +539,16 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
     }
 
+    /**
+     * While typing on a phone every pixel counts, and a full screen program (a game) is the
+     * whole screen: the taskbar hides. It shows again over the program when another window
+     * becomes active or the program is minimized.
+     */
+    private fun updateTaskbarShown() {
+        val fullscreen = area.activeWindow?.mode == DesktopWindow.Mode.FULLSCREEN
+        taskbar.visibility = if (imeUp || fullscreen) View.GONE else View.VISIBLE
+    }
+
     /** Ctrl+Alt+G gave a game's mouse back: its key up is swallowed too. */
     private var mouseHotkeyDown = false
 
@@ -713,8 +729,16 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
                 if (maximized) area.activate(window)
                 // In portrait mode the window stays full screen, whatever its own title bar asks.
                 val keep = PortraitWindows.clientMaximized(window.portrait, maximized)
-                if (window.resizable) window.setMode(if (keep) DesktopWindow.Mode.MAXIMIZED else DesktopWindow.Mode.NORMAL)
+                if (!window.resizable) return
+                val mode = if (keep) DesktopWindow.Mode.MAXIMIZED else DesktopWindow.Mode.NORMAL
+                // In full screen it is the mode the window goes back to.
+                if (window.mode == DesktopWindow.Mode.FULLSCREEN) window.modeBeforeFullscreen = mode else window.setMode(mode)
             }
+            override fun setFullscreen(fullscreen: Boolean) {
+                if (fullscreen) area.activate(window)
+                area.setFullscreen(window, fullscreen)
+            }
+            override fun isFullscreen() = window.mode == DesktopWindow.Mode.FULLSCREEN
             override fun minimize() = area.minimize(window)
             override fun isMaximized() = window.mode == DesktopWindow.Mode.MAXIMIZED
             override fun isActive() = window.isActiveWindow
@@ -742,6 +766,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
         val caret = if (window.helper) typingIn?.let { caretOnDesktop(it) } else null
         area.addWindow(window, g.width() * s, g.height() * s, parent, caret)
+        // Asked for before the window showed (a game started full screen).
+        if (toplevel.wantsFullscreen) area.setFullscreen(window, true)
     }
 
     /** The caret shown in [window], in the desktop's pixels; null if it shows none. */

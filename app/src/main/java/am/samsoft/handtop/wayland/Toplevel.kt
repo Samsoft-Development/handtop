@@ -27,6 +27,9 @@ interface Toplevel {
     val popups: List<Popup>
     val mapped: Boolean
 
+    /** The program asked for full screen (it may ask before its window shows). */
+    val wantsFullscreen: Boolean get() = false
+
     /** Window shown on the desktop; set by the host when it maps the toplevel. */
     var view: ToplevelView?
 
@@ -34,7 +37,7 @@ interface Toplevel {
     fun visibleGeometry(): Rect
 
     /** New size and state requested by the window manager. */
-    fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean)
+    fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean)
 
     /** The user pressed the window's close button. */
     fun requestClose()

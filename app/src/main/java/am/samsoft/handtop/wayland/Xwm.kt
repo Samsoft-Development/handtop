@@ -57,6 +57,9 @@ class XWindow(val id: Int, var overrideRedirect: Boolean, var x: Int, var y: Int
     var decorations = true
     var netState: List<Int> = emptyList()
 
+    /** _NET_WM_STATE_FULLSCREEN: set before the window showed, or asked for since. */
+    var wantsFullscreen = false
+
     var toplevel: XwaylandToplevel? = null
     var popup: XwaylandPopup? = null
 }
@@ -75,10 +78,11 @@ class XwaylandToplevel(private val xwm: Xwm, val window: XWindow, override val s
     override val popups = ArrayList<XwaylandPopup>()
     override var mapped = true
     override var view: ToplevelView? = null
+    override val wantsFullscreen get() = window.wantsFullscreen
 
     override fun visibleGeometry() = Rect(0, 0, surface.width, surface.height)
-    override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean) =
-        xwm.requestState(this, width, height, activated, maximized)
+    override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean) =
+        xwm.requestState(this, width, height, activated, maximized, fullscreen)
     override fun requestClose() = xwm.close(window)
     override fun moved(x: Int, y: Int) = xwm.move(window, x, y)
 }
@@ -614,11 +618,14 @@ class Xwm(private val server: WaylandServer, private val x: X11Connection) {
             a("WL_SURFACE_SERIAL") -> serialFor(win, (e.u32(12).toLong() and 0xffffffffL) or (e.u32(16).toLong() shl 32))
             a("WL_SURFACE_ID") -> surfaceIdFor(win, e.u32(12), 0)
             a("_NET_WM_STATE") -> {
-                val view = win.toplevel?.view ?: return
                 val changed = setOf(e.u32(16), e.u32(20))
-                if (changed.any { it == a("_NET_WM_STATE_MAXIMIZED_VERT") || it == a("_NET_WM_STATE_MAXIMIZED_HORZ") || it == a("_NET_WM_STATE_FULLSCREEN") }) {
-                    val now = a("_NET_WM_STATE_MAXIMIZED_VERT") in win.netState
-                    view.setMaximized(when (e.u32(12)) { 0 -> false; 1 -> true; else -> !now })
+                // 0 removes, 1 adds, 2 toggles.
+                fun wanted(now: Boolean) = when (e.u32(12)) { 0 -> false; 1 -> true; else -> !now }
+                if (a("_NET_WM_STATE_FULLSCREEN") in changed) {
+                    win.wantsFullscreen = wanted(a("_NET_WM_STATE_FULLSCREEN") in win.netState)
+                    win.toplevel?.view?.setFullscreen(win.wantsFullscreen)
+                } else if (changed.any { it == a("_NET_WM_STATE_MAXIMIZED_VERT") || it == a("_NET_WM_STATE_MAXIMIZED_HORZ") }) {
+                    win.toplevel?.view?.setMaximized(wanted(a("_NET_WM_STATE_MAXIMIZED_VERT") in win.netState))
                 }
             }
             a("_NET_WM_MOVERESIZE") -> {
@@ -651,7 +658,9 @@ class Xwm(private val server: WaylandServer, private val x: X11Connection) {
     )
 
     private fun readProperties(win: XWindow, done: () -> Unit) {
-        val wanted = watchedProperties()
+        // _NET_WM_STATE only now: a program sets it itself before its window shows, and asks
+        // through client messages afterwards (EWMH); later changes are HandTop's own.
+        val wanted = watchedProperties() + a("_NET_WM_STATE")
         var left = wanted.size
         for (atom in wanted) {
             x.getProperty(win.id, atom) { value ->
@@ -677,6 +686,7 @@ class Xwm(private val server: WaylandServer, private val x: X11Connection) {
                 win.maxHeight = if (flags and P_MAX_SIZE != 0) h.getOrElse(8) { 0 } else 0
             }
             a("_NET_WM_WINDOW_TYPE") -> win.types = p?.ints()?.toList() ?: emptyList()
+            a("_NET_WM_STATE") -> win.wantsFullscreen = p?.ints()?.contains(a("_NET_WM_STATE_FULLSCREEN")) == true
             a("_MOTIF_WM_HINTS") -> {
                 val h = p?.ints() ?: IntArray(0)
                 win.decorations = !(h.size >= 3 && h[0] and MWM_HINTS_DECORATIONS != 0 && h[2] == 0)
@@ -794,7 +804,7 @@ class Xwm(private val server: WaylandServer, private val x: X11Connection) {
         }
     }
 
-    fun requestState(toplevel: XwaylandToplevel, width: Int, height: Int, activated: Boolean, maximized: Boolean) {
+    fun requestState(toplevel: XwaylandToplevel, width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean) {
         val win = toplevel.window
         if (width > 0 && height > 0 && (width != win.width || height != win.height) && !toplevel.fixedSize) {
             win.width = width
@@ -805,6 +815,7 @@ class Xwm(private val server: WaylandServer, private val x: X11Connection) {
         if (!activated && focused === win) focused = null
         val state = ArrayList<Int>()
         if (maximized) state += listOf(a("_NET_WM_STATE_MAXIMIZED_VERT"), a("_NET_WM_STATE_MAXIMIZED_HORZ"))
+        if (fullscreen) state += a("_NET_WM_STATE_FULLSCREEN")
         if (activated) state += a("_NET_WM_STATE_FOCUSED")
         if (state != win.netState) {
             win.netState = state

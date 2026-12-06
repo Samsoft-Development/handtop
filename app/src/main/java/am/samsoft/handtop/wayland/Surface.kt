@@ -69,6 +69,10 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
     val width get() = if (bitmap == null) 0 else if (destWidth > 0) destWidth else source?.width()?.toInt() ?: (bufferWidth / bufferScale)
     val height get() = if (bitmap == null) 0 else if (destHeight > 0) destHeight else source?.height()?.toInt() ?: (bufferHeight / bufferScale)
 
+    /** The content's own size, for its proportions: the viewport's source, or the buffer (logical). */
+    val contentWidth get() = source?.let { Math.round(it.width()) } ?: (bufferWidth / bufferScale)
+    val contentHeight get() = source?.let { Math.round(it.height()) } ?: (bufferHeight / bufferScale)
+
     // ---- wp_viewport (see Viewporter.kt), double-buffered like the rest ----
 
     var viewport: WpViewport? = null

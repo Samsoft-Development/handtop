@@ -67,6 +67,9 @@ class WaylandWindowContent(
         fun minimize()
         fun isMaximized(): Boolean
         fun isActive(): Boolean
+        /** The program's own full screen (a game). */
+        fun setFullscreen(fullscreen: Boolean)
+        fun isFullscreen(): Boolean
         /** Fit the desktop window around content of [width] x [height] pixels; false if it keeps its size. */
         fun resizeContent(width: Int, height: Int): Boolean
         /** Look up the program's icon again (its app id changed). */
@@ -414,6 +417,12 @@ class WaylandWindowContent(
         super.onDetachedFromWindow()
     }
     override fun setMaximized(maximized: Boolean) = windowControl.setMaximized(maximized)
+
+    override fun setFullscreen(fullscreen: Boolean) {
+        windowControl.setFullscreen(fullscreen)
+        // After the new layout: the size and the state go together.
+        post { sendState() }
+    }
     override fun minimize() = windowControl.minimize()
     override fun requestSize(width: Int, height: Int) = windowControl.resizeContent(width * scale, height * scale)
 
@@ -460,7 +469,9 @@ class WaylandWindowContent(
     /** Tells the client our size and state (after layout changes or activation). */
     fun sendState() {
         if (width == 0 || height == 0) return
-        toplevel.requestState(width / scale, height / scale, windowControl.isActive(), windowControl.isMaximized())
+        toplevel.requestState(
+            width / scale, height / scale, windowControl.isActive(), windowControl.isMaximized(), windowControl.isFullscreen(),
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -470,8 +481,31 @@ class WaylandWindowContent(
     // ---- drawing ----
 
     override fun onDraw(canvas: Canvas) {
-        drawSurface(canvas, toplevel.surface, toplevel.visibleGeometry(), 0, 0) // popups: the PopupLayer
+        val g = toplevel.visibleGeometry()
+        val fit = letterbox(g)
+        if (fit == null) {
+            drawSurface(canvas, toplevel.surface, g, 0, 0) // popups: the PopupLayer
+        } else {
+            // Full screen in the program's own proportions, black bars around (the background).
+            canvas.save()
+            canvas.translate(fit.left.toFloat(), fit.top.toFloat())
+            canvas.scale(fit.width / (g.width() * scale).toFloat(), fit.height / (g.height() * scale).toFloat())
+            drawSurface(canvas, toplevel.surface, g, 0, 0)
+            canvas.restore()
+        }
         if (SystemClock.uptimeMillis() < hintUntil) drawHint(canvas)
+    }
+
+    /**
+     * Where a full screen program's picture goes in the view (see [Letterbox]): its proportions
+     * are the viewport's source (Wine stretches a game's 800x600 that way) or its buffer's. Null
+     * when not full screen, or nothing to scale.
+     */
+    private fun letterbox(g: Rect): Box? {
+        if (!windowControl.isFullscreen() || g.isEmpty || width == 0 || height == 0) return null
+        val surface = toplevel.surface
+        val fit = Letterbox.fit(width, height, surface.contentWidth, surface.contentHeight)
+        return if (fit == Box(0, 0, width, height) && g.width() * scale == width && g.height() * scale == height) null else fit
     }
 
     /** "Ctrl+Alt+G releases the mouse", at the top centre of the window. */
@@ -524,9 +558,18 @@ class WaylandWindowContent(
 
     /** The surface under view pixel (px, py) and the point in its surface coordinates. */
     private fun hit(px: Float, py: Float): Pair<WlSurface, DoubleArray>? {
-        val lx = px / scale.toDouble()
-        val ly = py / scale.toDouble()
         val g = toplevel.visibleGeometry()
+        val fit = letterbox(g)
+        var vx = px
+        var vy = py
+        if (fit != null) {
+            // In the bars: nothing there.
+            val (cx, cy) = Letterbox.toContent(fit, g.width() * scale, g.height() * scale, px, py) ?: return null
+            vx = cx.toFloat()
+            vy = cy.toFloat()
+        }
+        val lx = vx / scale.toDouble()
+        val ly = vy / scale.toDouble()
         val x = lx + g.left
         val y = ly + g.top
         return toplevel.surface.surfaceAt(x, y) ?: (toplevel.surface to doubleArrayOf(x, y))
@@ -564,6 +607,11 @@ class WaylandWindowContent(
         val seat = server.seat
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A full screen program's black bars: the press goes nowhere, nor does the rest of it.
+                if (hit(event.x, event.y) == null) {
+                    swallowPress = true
+                    return true
+                }
                 pressed = true
                 requestFocus()
                 // Alt + drag moves any Linux window, even one without a title bar.

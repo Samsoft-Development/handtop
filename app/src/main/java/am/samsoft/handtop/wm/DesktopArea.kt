@@ -47,6 +47,17 @@ class DesktopArea(context: Context) : ViewGroup(context) {
      */
     var keyboardCover = 0
 
+    /**
+     * The height of the area with the taskbar's place below it: a FULLSCREEN window is this
+     * tall, so it keeps its size when the taskbar shows over it. Set by the activity.
+     */
+    var screenHeight = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     private val openOrder = ArrayList<DesktopWindow>()
 
     /** Windows in the order they were opened (taskbar order). */
@@ -67,7 +78,16 @@ class DesktopArea(context: Context) : ViewGroup(context) {
             setSnapPreview(null)
             for (w in openOrder) {
                 if (w.isDialog) continue
-                if (value) {
+                if (w.mode == Mode.FULLSCREEN) {
+                    // It stays full screen; the mode it goes back to follows portrait mode.
+                    if (value) {
+                        w.modeBeforePortrait = w.modeBeforeFullscreen
+                        w.modeBeforeFullscreen = Mode.MAXIMIZED
+                    } else {
+                        w.modeBeforeFullscreen = PortraitWindows.modeAfter(w.modeBeforePortrait)
+                        w.modeBeforePortrait = null
+                    }
+                } else if (value) {
                     w.modeBeforePortrait = w.mode
                     w.setMode(Mode.MAXIMIZED)
                 } else {
@@ -289,8 +309,20 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     }
 
     fun toggleMaximize(window: DesktopWindow) {
-        if (!window.resizable || window.portrait) return
+        if (!window.resizable || window.portrait || window.mode == Mode.FULLSCREEN) return
         window.setMode(if (window.mode == Mode.MAXIMIZED) Mode.NORMAL else Mode.MAXIMIZED)
+    }
+
+    /** A program asked for its own full screen, or left it. */
+    fun setFullscreen(window: DesktopWindow, fullscreen: Boolean) {
+        if (fullscreen == (window.mode == Mode.FULLSCREEN)) return
+        if (fullscreen) {
+            window.modeBeforeFullscreen = window.mode
+            window.setMode(Mode.FULLSCREEN)
+        } else {
+            window.setMode(window.modeBeforeFullscreen)
+        }
+        notifyWindowsChanged() // the taskbar hides or shows
     }
 
     fun closeWindow(window: DesktopWindow) {
@@ -358,6 +390,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
             Mode.MAXIMIZED -> out.set(0, 0, w, h)
             Mode.SNAP_LEFT -> out.set(0, 0, w / 2, h)
             Mode.SNAP_RIGHT -> out.set(w / 2, 0, w, h)
+            Mode.FULLSCREEN -> out.set(0, 0, w, max(h, screenHeight))
             Mode.NORMAL -> {
                 val ww = window.bounds.width().coerceIn(1, w)
                 val wh = window.bounds.height().coerceIn(1, h)
@@ -426,7 +459,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
 
     fun beginMove(window: DesktopWindow, rawX: Float, rawY: Float) {
         // Portrait mode: full screen stays full screen, also for a program's own title bar.
-        if (window.portrait) return
+        if (window.portrait || window.mode == Mode.FULLSCREEN) return
         val x = localX(rawX)
         val y = localY(rawY)
         frameOf(window, width, height, frame)
@@ -496,7 +529,7 @@ class DesktopArea(context: Context) : ViewGroup(context) {
     // ---- resizing ----
 
     fun beginResize(window: DesktopWindow, edges: Int, rawX: Float, rawY: Float) {
-        if (window.portrait) return
+        if (window.portrait || window.mode == Mode.FULLSCREEN) return
         frameOf(window, width, height, frame)
         window.bounds.set(frame)
         gestureStart.set(frame)

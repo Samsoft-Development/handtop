@@ -175,6 +175,10 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private var configuredHeight = 0
     private var activated = false
     private var maximized = false
+    private var fullscreen = false
+
+    override var wantsFullscreen = false
+        private set
 
     override fun dispatch(opcode: Int, r: MessageReader) {
         when (opcode) {
@@ -189,8 +193,8 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             8 -> { minWidth = r.int(); minHeight = r.int() }
             9 -> view?.setMaximized(true)
             10 -> view?.setMaximized(false)
-            11 -> r.obj() // set_fullscreen
-            12 -> Unit
+            11 -> { r.obj(); fullscreenWanted(true) } // set_fullscreen(output): HandTop has one
+            12 -> fullscreenWanted(false)
             13 -> view?.minimize()
             else -> super.dispatch(opcode, r)
         }
@@ -232,14 +236,20 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         }
     }
 
-    override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean) {
-        if (width == configuredWidth && height == configuredHeight &&
-            activated == this.activated && maximized == this.maximized
+    private fun fullscreenWanted(wanted: Boolean) {
+        wantsFullscreen = wanted
+        view?.setFullscreen(wanted)
+    }
+
+    override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean) {
+        if (width == configuredWidth && height == configuredHeight && activated == this.activated &&
+            maximized == this.maximized && fullscreen == this.fullscreen
         ) return
         configuredWidth = width
         configuredHeight = height
         this.activated = activated
         this.maximized = maximized
+        this.fullscreen = fullscreen
         if (initialConfigureSent) {
             sendConfigure()
             client.flush()
@@ -253,6 +263,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private fun sendConfigure() {
         val states = ArrayList<Int>()
         if (maximized) states += STATE_MAXIMIZED
+        if (fullscreen) states += STATE_FULLSCREEN
         if (activated) states += STATE_ACTIVATED
         event(0) { int(configuredWidth); int(configuredHeight); intArray(states.toIntArray()) }
         xdg.configure()
@@ -274,6 +285,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
 
     private companion object {
         const val STATE_MAXIMIZED = 1
+        const val STATE_FULLSCREEN = 2
         const val STATE_ACTIVATED = 4
     }
 }
@@ -431,6 +443,9 @@ interface ToplevelView {
      * when the window keeps its size: maximized or snapped, the desktop decides.
      */
     fun requestSize(width: Int, height: Int): Boolean = false
+
+    /** The program asks for full screen (xdg set_fullscreen, X11 _NET_WM_STATE_FULLSCREEN), or to leave it. */
+    fun setFullscreen(fullscreen: Boolean) = Unit
 
     /** The program locked the pointer to a surface of this window (a game's mouse look). */
     fun pointerLocked(lock: LockedPointer) = Unit
