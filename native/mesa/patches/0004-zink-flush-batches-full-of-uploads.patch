@@ -31,10 +31,32 @@
 +    * Android ends programs long before the batch reaches 80% of the heap.
 +    */
 +   if (screen->info.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
-+      screen->transient_flush_size = MIN2(256ull * 1024 * 1024, screen->clamp_video_mem / 8);
++      screen->transient_flush_size = MIN2(128ull * 1024 * 1024, screen->clamp_video_mem / 16);
     if (!os_get_total_physical_memory(&screen->total_mem)) {
        if (!screen->driver_name_is_inferred)
           mesa_loge("ZINK: failed to get total physical memory");
+--- a/src/gallium/drivers/zink/zink_bo.c
++++ b/src/gallium/drivers/zink/zink_bo.c
+@@ -1414,10 +1414,18 @@
+    uint64_t total_mem = 0;
+    for (uint32_t i = 0; i < screen->info.mem_props.memoryHeapCount; ++i)
+       total_mem += screen->info.mem_props.memoryHeaps[i].size;
++   /* Freed buffers wait here for reuse for half a second, but only a bigger one can
++    * take a request's place: while a program uploads ever bigger buffers, an eighth of
++    * the memory (1.1 GB on a 12 GB phone) can sit here. A GPU sharing the system memory
++    * takes that from everything else.
++    */
++   uint64_t max_cache_size = total_mem / 8;
++   if (screen->info.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
++      max_cache_size = MIN2(max_cache_size, 128ull * 1024 * 1024);
+    /* Create managers. */
+    pb_cache_init(&screen->pb.bo_cache, screen->info.mem_props.memoryTypeCount,
+                  500000, 1.5f, 0,
+-                 total_mem / 8, offsetof(struct zink_bo, cache_entry), screen,
++                 max_cache_size, offsetof(struct zink_bo, cache_entry), screen,
+                  (void*)bo_destroy, (void*)bo_can_reclaim);
+ 
+    if (!pb_slabs_init(&screen->pb.bo_slabs,
 --- a/src/gallium/drivers/zink/zink_batch.c
 +++ b/src/gallium/drivers/zink/zink_batch.c
 @@ -113,6 +113,7 @@

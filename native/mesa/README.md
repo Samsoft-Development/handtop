@@ -99,9 +99,11 @@ delete `mesa-<version>/` to start over.
   (several GB on a phone), and only at a framebuffer change or a copy. Drawing from client
   memory about a thousand times while loading a map, AssaultCube piled up 1.4 GB in one batch
   and Android ended it. On a GPU that shares the system memory, a batch now flushes (and
-  waits) once its upload and staging buffers reach 256 MB (or an eighth of Zink's memory
-  limit), also right after a draw when the render pass keeps its attachments. Candidate for
-  upstream.
+  waits) once its upload and staging buffers reach 128 MB (or a sixteenth of Zink's memory
+  limit), also right after a draw when the render pass keeps its attachments. Freed buffers
+  wait for reuse in a cache for half a second, and only a bigger one can take a request's
+  place: with ever bigger uploads, that cache held another 0.5 GB. On such a GPU it now
+  keeps at most 128 MB (an eighth of the memory before). Candidate for upstream.
 
 ## Running a program by hand
 
