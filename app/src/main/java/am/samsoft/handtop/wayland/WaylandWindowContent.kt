@@ -883,6 +883,7 @@ class WaylandWindowContent(
     }
 
     override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
         if (hasCapture) {
             if (lock == null) {
                 releasePointerCapture()
