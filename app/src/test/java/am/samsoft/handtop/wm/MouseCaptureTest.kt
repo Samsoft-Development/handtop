@@ -89,7 +89,7 @@ class MouseCaptureTest {
         assertTrue(c.captured)
     }
 
-    @Test fun releaseReportedAfterTheNewRequestKeepsTheCapture() {
+    @Test fun releaseReportedAfterTheNewRequestAsksAgain() {
         c.lockRequested(true)
         c.asked(held = false)
         c.systemChanged(true)
@@ -97,10 +97,33 @@ class MouseCaptureTest {
         c.lockEnded()
         c.lockRequested(true)
         c.asked(held = true)
-        // Android reports the release that came before the new request, then the request.
-        assertEquals(NONE, c.systemChanged(false))
+        // Android reports the release that came before the new request. Android 8-11 dropped
+        // that request (the window still held the capture then), so it is asked for again.
+        assertEquals(CAPTURE, c.systemChanged(false))
         assertTrue(c.captured)
+        c.asked(held = false)
         assertEquals(ACTIVATE, c.systemChanged(true))
+    }
+
+    @Test fun aRequestIsAskedForAgainOnlyOnce() {
+        c.lockRequested(true)
+        c.asked(held = true)
+        assertEquals(CAPTURE, c.systemChanged(false))
+        c.asked(held = false)
+        assertEquals(NONE, c.systemChanged(false))
+        assertEquals(DEACTIVATE, c.settle(held = false))
+        assertFalse(c.captured)
+    }
+
+    @Test fun eachNewRequestMayBeAskedForAgain() {
+        repeat(2) {
+            c.lockEnded()
+            c.lockRequested(true)
+            c.asked(held = true)
+            assertEquals(CAPTURE, c.systemChanged(false))
+            c.asked(held = false)
+            assertEquals(ACTIVATE, c.systemChanged(true))
+        }
     }
 
     @Test fun noAnswerAfterAskingIsSettledByTheCheck() {

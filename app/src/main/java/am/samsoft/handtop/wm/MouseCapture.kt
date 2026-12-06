@@ -30,6 +30,9 @@ class MouseCapture {
     /** The capture was asked for and Android's answer is still to come. */
     private var asking = false
 
+    /** This request was asked for a second time already. */
+    private var askedAgain = false
+
     /** The program locked the pointer; it is captured at once only in the focused window. */
     fun lockRequested(windowFocused: Boolean): Action {
         locked = true
@@ -68,8 +71,15 @@ class MouseCapture {
             asking = false
             return if (captured) Action.ACTIVATE else Action.RELEASE
         }
-        // While asking, a release is the one asked for before the request: its answer follows.
-        if (!captured || asking) return Action.NONE
+        if (!captured) return Action.NONE
+        if (asking) {
+            // The release asked for before the request. Android 12 and later answer the request
+            // next; Android 8-11 dropped it while the window still held the capture, so ask
+            // again (once: a second ask that fails is left to the check).
+            if (askedAgain) return Action.NONE
+            askedAgain = true
+            return Action.CAPTURE
+        }
         captured = false // the lock stays, so a click takes the mouse again
         return Action.DEACTIVATE
     }
@@ -86,6 +96,7 @@ class MouseCapture {
     private fun capture(): Action {
         if (captured) return Action.NONE
         captured = true
+        askedAgain = false
         return Action.CAPTURE
     }
 
