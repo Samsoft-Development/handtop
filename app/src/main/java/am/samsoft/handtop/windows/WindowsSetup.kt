@@ -63,6 +63,8 @@ object WindowsSetup {
     /** Output of the setup's commands, in the distribution. */
     const val LOG = "/tmp/handtop-windows-setup.log"
     private const val REG = "tmp/handtop-windows.reg"
+    /** [refreshRegistry]'s own copy: a menu sync may run while a setup imports [REG]. */
+    private const val REFRESH_REG = "tmp/handtop-windows-refresh.reg"
     private const val COMPONENTS = "/tmp/handtop-windows-components"
     private const val BIN = "/opt/handtop-windows/bin"
     private val COMMAND_NAMES = listOf("wine", "wineserver", "handtop-windows")
@@ -364,8 +366,29 @@ object WindowsSetup {
         File(rootfs, REG).writeText(WindowsPrefix.registry())
         val code = DistroCommands.run(app, log, wineCommand("$BIN/wine wineboot $boot && $BIN/wine regedit /S /$REG")) { _, line -> guess(line) }
         if (code != 0) throw IOException(app.getString(R.string.windows_error_code, code))
+        WindowsPrefix.registryImported(rootfs)
         WindowsPrefix.applyPhone(rootfs, phoneFoldersIfAllowed(app))
         File(rootfs, REG).delete()
+    }
+
+    /**
+     * Imports HandTop's registry settings into the prefix again when an update of HandTop changed
+     * them ([WindowsPrefix.registryOutdated]); the setup imports them with wineboot. A Wine already
+     * running (a program) takes the import itself, so waiting for Wine to end is bounded: only a
+     * wineserver started by regedit here must save before this command's proot ends it.
+     * Runs Linux commands: off the main thread. A failed import is tried again at the next sync.
+     */
+    fun refreshRegistry(app: Context, rootfs: File, log: File) {
+        if (!WindowsPrefix.registryOutdated(rootfs)) return
+        LinuxEnv.startServices(app)
+        val reg = File(rootfs, REFRESH_REG)
+        reg.writeText(WindowsPrefix.registry())
+        val code = DistroCommands.run(
+            app, log,
+            "timeout 120 $BIN/wine regedit /S /$REFRESH_REG; r=\$?; timeout 30 $BIN/wineserver -w; exit \$r",
+        ) { _, _ -> }
+        reg.delete()
+        if (code == 0) WindowsPrefix.registryImported(rootfs)
     }
 
     /** How long one Wine step (wineboot, an installer) may take before it is ended. */

@@ -37,6 +37,11 @@ object WindowsPrefix {
         "[HKEY_CURRENT_USER\\Software\\Wine\\Drivers]",
         "\"Graphics\"=\"wayland\"",
         "",
+        // Games check the video memory. Wine's GPU table has no Adreno, so without this it
+        // reports its placeholder card's; the phone's memory is shared, 2 GB is a fair share.
+        "[HKEY_CURRENT_USER\\Software\\Wine\\Direct3D]",
+        "\"VideoMemorySize\"=\"2048\"",
+        "",
         // Z: (the whole Linux system) stays usable for paths, but dialogs do not offer it.
         "[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer]",
         "\"NoDrives\"=dword:02000000",
@@ -48,6 +53,25 @@ object WindowsPrefix {
         "[-HKEY_LOCAL_MACHINE\\Software\\Wow6432Node\\$UNIX_ROOT_NAMESPACE]",
         "",
     ).joinToString("\r\n")
+
+    /** The copy of [registry] last imported into the prefix: an update of HandTop may change it. */
+    private const val IMPORTED = "$DIR/.handtop.reg"
+
+    /** True when the prefix exists and [registry] changed since it was last imported there. */
+    fun registryOutdated(rootfs: File): Boolean {
+        if (!File(rootfs, "$DIR/system.reg").isFile) return false
+        val imported = File(rootfs, IMPORTED)
+        return try {
+            !imported.isFile || imported.readText() != registry()
+        } catch (_: IOException) {
+            true
+        }
+    }
+
+    /** Remembers that the prefix has [registry] as it is now. */
+    fun registryImported(rootfs: File) {
+        File(rootfs, IMPORTED).writeText(registry())
+    }
 
     private const val UNIX_ROOT_NAMESPACE =
         "Microsoft\\Windows\\CurrentVersion\\Explorer\\Desktop\\Namespace\\{9D20AAE8-0625-44B0-9CA7-71889C2254D9}"

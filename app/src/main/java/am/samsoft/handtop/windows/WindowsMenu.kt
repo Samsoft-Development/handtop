@@ -138,6 +138,8 @@ object WindowsMenu {
     }
 
     private fun syncEntries(context: Context, rootfs: File): Boolean {
+        // HandTop's registry settings changed by an update (2 GB of video memory after 0.5.0).
+        WindowsSetup.refreshRegistry(context, rootfs, File(rootfs, "tmp/handtop-windows-menu.log"))
         // Phone access granted (or taken) since the setup: drive D: and the folder links follow.
         if (File(rootfs, "${WindowsPrefix.DIR}/system.reg").isFile) WindowsPrefix.applyPhone(rootfs, WindowsSetup.phoneFoldersIfAllowed(context))
         val wanted = LinkedHashMap<String, String>()
