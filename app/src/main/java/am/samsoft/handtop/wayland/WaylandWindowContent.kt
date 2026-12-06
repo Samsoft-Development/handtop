@@ -490,6 +490,7 @@ class WaylandWindowContent(
                 surface.sourceInBuffer()?.let { src.set(it) } ?: src.set(0, 0, bitmap.width, bitmap.height)
                 dst.set(ox, oy, ox + surface.width * s, oy + surface.height * s)
                 canvas.drawBitmap(bitmap, src, dst, if (surface.swapRedBlue) swapPaint else paint)
+                surface.contentDrawn()
             } else {
                 val sub = part.subsurface ?: continue
                 drawTree(canvas, part, ox + sub.x * s, oy + sub.y * s, depth + 1)

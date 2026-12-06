@@ -348,9 +348,11 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
         buffer.holder = this
         bufferWidth = buffer.width
         bufferHeight = buffer.height
-        releases.shown(buffer, SystemClock.uptimeMillis())
-        if (releases.waiting) client.server.releasesPending(this)
+        giveBack(releases.shown(buffer, SystemClock.uptimeMillis()))
     }
+
+    /** Android is drawing this surface's content into a frame (see [ReleaseQueue.drawn]). */
+    fun contentDrawn() = releases.drawn()
 
     /** Back to copied content (or none): every GPU buffer goes back to the program. */
     private fun stopShowingShared() {
@@ -371,7 +373,7 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
     fun releaseExpired(nowMs: Long) = giveBack(releases.expired(nowMs))
 
     private fun giveBack(buffers: List<SharedBuffer>) {
-        for (b in buffers) b.release()
+        handBack(buffers, release = { it.release() }, flush = { client.flush() })
         if (releases.waiting) client.server.releasesPending(this)
     }
 
