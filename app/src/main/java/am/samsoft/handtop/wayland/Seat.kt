@@ -72,6 +72,7 @@ class Seat(private val server: WaylandServer) {
     // ---- pointer ----
 
     fun pointerMotion(surface: WlSurface, x: Double, y: Double) {
+        if (activeLock != null) return // a locked pointer only moves (relativeMotion)
         if (pointerFocus !== surface) {
             pointerLeave()
             pointerFocus = surface
@@ -118,6 +119,59 @@ class Seat(private val server: WaylandServer) {
             if (dx != 0.0) p.event(4) { uint(time()); uint(1); fixed(dx) }
             p.frame()
         }
+        surface.client.flush()
+    }
+
+    // ---- pointer lock: a game's mouse look (see PointerConstraints) ----
+
+    /** The constraint (a lock or a confinement) on each surface that has one. */
+    val constraints = HashMap<WlSurface, Resource>()
+    val relativePointers = ArrayList<RelativePointer>()
+
+    /** The lock holding the mouse now: no absolute motion meanwhile. */
+    private var activeLock: LockedPointer? = null
+
+    fun lockRequested(lock: LockedPointer) {
+        constraints[lock.surface] = lock
+        lock.surface.toplevelView()?.pointerLocked(lock)
+    }
+
+    /** A lock made before [view] showed its window. */
+    fun lockFor(view: ToplevelView): LockedPointer? =
+        constraints.values.firstOrNull { it is LockedPointer && it.surface.toplevelView() === view } as LockedPointer?
+
+    fun constraintGone(constraint: Resource, surface: WlSurface) {
+        if (constraints[surface] === constraint) constraints.remove(surface)
+        if (constraint is LockedPointer) lockGone(constraint)
+    }
+
+    private fun lockGone(lock: LockedPointer) {
+        if (activeLock === lock) activeLock = null
+        lock.surface.toplevelView()?.pointerLockGone(lock)
+    }
+
+    /** HandTop holds the mouse for [lock]'s window: the pointer is on its surface and only moves. */
+    fun activateLock(lock: LockedPointer) {
+        if (lock.spent || constraints[lock.surface] !== lock) return
+        if (pointerFocus !== lock.surface) {
+            activeLock = null
+            pointerMotion(lock.surface, lock.surface.width / 2.0, lock.surface.height / 2.0)
+        }
+        activeLock = lock
+        lock.activate()
+    }
+
+    fun deactivateLock(lock: LockedPointer) {
+        if (activeLock === lock) activeLock = null
+        lock.deactivate()
+    }
+
+    /** The mouse moved by [dx], [dy] (surface units) while locked. */
+    fun relativeMotion(dx: Double, dy: Double) {
+        val surface = pointerFocus ?: return
+        val utime = System.nanoTime() / 1000
+        relativePointers.filter { it.client === surface.client }.forEach { it.motion(utime, dx, dy) }
+        forPointers(surface) { it.frame() }
         surface.client.flush()
     }
 
@@ -186,6 +240,7 @@ class Seat(private val server: WaylandServer) {
     }
 
     fun surfaceGone(surface: WlSurface) {
+        (constraints.remove(surface) as? LockedPointer)?.let { lockGone(it) }
         if (pointerFocus === surface) pointerFocus = null
         if (keyboardFocus === surface) {
             keyboardFocus = null

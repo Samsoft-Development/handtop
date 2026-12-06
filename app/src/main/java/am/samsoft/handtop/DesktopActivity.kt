@@ -443,6 +443,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     override fun onPause() {
         icons.setActive(false)
+        // A game holding the mouse gives it back while HandTop is away.
+        area.windows.forEach { (it.content as? WaylandWindowContent)?.mouseFocusLost() }
         super.onPause()
     }
 
@@ -531,7 +533,24 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         }
     }
 
+    /** Ctrl+Alt+G gave a game's mouse back: its key up is swallowed too. */
+    private var mouseHotkeyDown = false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Ctrl+Alt+G: a game's window gives the mouse back (see MouseCapture). Without a game
+        // holding a pointer lock, the key goes on to the program.
+        if (event.keyCode == KeyEvent.KEYCODE_G) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed && event.isAltPressed &&
+                (area.activeWindow?.content as? WaylandWindowContent)?.mouseHotkey() == true
+            ) {
+                mouseHotkeyDown = true
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && mouseHotkeyDown) {
+                mouseHotkeyDown = false
+                return true
+            }
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             when {
                 event.isCtrlPressed && event.isAltPressed && event.keyCode == KeyEvent.KEYCODE_T -> {

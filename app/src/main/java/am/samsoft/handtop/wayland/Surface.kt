@@ -162,16 +162,18 @@ class WlSurface(client: Client, id: Int, version: Int) : Resource(client, id, ve
      * False when the window showing this surface is hidden: minimized, or HandTop is not on
      * screen. Popups, cursors and surfaces not shown yet count as shown.
      */
-    fun isShown(): Boolean {
+    fun isShown(): Boolean = toplevelView()?.isShownOnScreen != false
+
+    /** The desktop window showing this surface's toplevel (through sub-surface parents), if any. */
+    fun toplevelView(): ToplevelView? {
         var s: WlSurface = this
         var guard = 0
         while (guard++ < 64) s = s.subsurface?.parent ?: break
-        val view = when (val r = s.role) {
+        return when (val r = s.role) {
             is SurfaceRole.Xdg -> r.xdg.toplevel?.view
             is SurfaceRole.Xwayland -> r.surface.window?.toplevel?.view
             else -> null
         }
-        return view?.isShownOnScreen != false
     }
 
     /** Asks the window showing this surface to redraw. */

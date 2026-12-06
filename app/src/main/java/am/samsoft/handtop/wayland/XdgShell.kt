@@ -431,4 +431,10 @@ interface ToplevelView {
      * when the window keeps its size: maximized or snapped, the desktop decides.
      */
     fun requestSize(width: Int, height: Int): Boolean = false
+
+    /** The program locked the pointer to a surface of this window (a game's mouse look). */
+    fun pointerLocked(lock: LockedPointer) = Unit
+
+    /** That lock is gone: the program destroyed it, or its surface. */
+    fun pointerLockGone(lock: LockedPointer) = Unit
 }
