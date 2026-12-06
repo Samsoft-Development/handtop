@@ -32,8 +32,6 @@ object SoundBridge {
     private const val IDLE_MS = 1000
     /** How often the latency is logged while playing. */
     private const val REPORT_MS = 5000L
-    /** The sound the track holds: 40 ms. */
-    private const val TRACK_FRAMES = RATE / 25
     private const val FIFO_NAME = "handtop-audio"
     private const val CONFIG = "etc/handtop/pulse.pa"
     private val ALSA_PLUGIN_DIRS = listOf("usr/lib/aarch64-linux-gnu/alsa-lib", "usr/lib64/alsa-lib", "usr/lib/alsa-lib")
@@ -139,15 +137,14 @@ object SoundBridge {
             .setBufferSizeInBytes(
                 maxOf(
                     AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT),
-                    TRACK_FRAMES * FRAME,
+                    SoundLatency.MAX_TRACK_FRAMES * FRAME,
                 ),
             )
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-        // A normal (not fast) track gets a larger buffer than asked: 4096 frames (85 ms) on DeX's
-        // output to the screen. Only this much of it is kept filled.
-        if (track.bufferSizeInFrames > TRACK_FRAMES) track.bufferSizeInFrames = TRACK_FRAMES
+        // Room for 200 ms, but only 40 ms of it is kept filled; it grows after underruns.
+        if (track.bufferSizeInFrames > SoundLatency.TRACK_FRAMES) track.bufferSizeInFrames = SoundLatency.TRACK_FRAMES
         val mode = if (track.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY) "fast" else "normal"
         Log.i(TAG, "track: $mode, ${track.bufferSizeInFrames} of ${track.bufferCapacityInFrames} frames")
         while (true) {
@@ -225,18 +222,27 @@ object SoundBridge {
                 }
                 carry = total - whole
                 if (carry > 0) System.arraycopy(buffer, whole, buffer, 0, carry)
+                val now = track.underrunCount
+                if (now > underruns) {
+                    underruns = now
+                    grow(track)
+                }
                 if (SystemClock.elapsedRealtime() >= nextReport) {
                     nextReport = SystemClock.elapsedRealtime() + REPORT_MS
                     logLatency(track, pipe.fd, written)
-                    val now = track.underrunCount
-                    if (now > underruns) Log.w(TAG, "underrun: ${now - underruns} since the last report")
-                    underruns = now
                 }
             }
         } finally {
             pipe.close()
             Os.close(fd)
         }
+    }
+
+    /** The track ran dry: Linux could not keep up with 40 ms, so the track holds 20 ms more. */
+    private fun grow(track: AudioTrack) {
+        val frames = SoundLatency.grownTrackFrames(track.bufferSizeInFrames, track.bufferCapacityInFrames)
+        if (frames > track.bufferSizeInFrames) track.bufferSizeInFrames = frames
+        Log.w(TAG, "underrun; the track holds ${track.bufferSizeInFrames} frames now")
     }
 
     /**

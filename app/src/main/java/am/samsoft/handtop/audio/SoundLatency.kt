@@ -9,6 +9,12 @@ object SoundLatency {
     /** The FIFO's capacity: about 43 ms of sound (Linux gives a pipe 64 KB, about 341 ms). */
     const val PIPE_BYTES = 8192
 
+    /** The sound the track holds at first: 40 ms. */
+    const val TRACK_FRAMES = SoundBridge.RATE / 25
+
+    /** The most the track holds after underruns: 200 ms (its capacity is asked this big). */
+    const val MAX_TRACK_FRAMES = SoundBridge.RATE / 5
+
     private const val FRAMES_PER_MS = SoundBridge.RATE / 1000
     private const val BYTES_PER_MS = FRAMES_PER_MS * 4
 
@@ -25,4 +31,14 @@ object SoundLatency {
         val pending = framesWritten - framePosition - playedSince
         return if (pending <= 0) 0 else (pending / FRAMES_PER_MS).toInt()
     }
+
+    /** The track's growth after an underrun: 20 ms. */
+    private const val TRACK_STEP_FRAMES = SoundBridge.RATE / 50
+
+    /**
+     * What the track holds after it ran dry holding [current] frames (Linux could not keep up,
+     * on a slower or hot phone): 20 ms more, up to its [capacity] and [MAX_TRACK_FRAMES].
+     */
+    fun grownTrackFrames(current: Int, capacity: Int): Int =
+        minOf(current + TRACK_STEP_FRAMES, capacity, MAX_TRACK_FRAMES).coerceAtLeast(current)
 }

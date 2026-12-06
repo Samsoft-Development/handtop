@@ -32,4 +32,26 @@ class SoundLatencyTest {
     fun pipeHoldsAboutFortyMilliseconds() {
         assertEquals(8192, SoundLatency.PIPE_BYTES)
     }
+
+    @Test
+    fun theTrackStartsWithFortyMilliseconds() {
+        assertEquals(1920, SoundLatency.TRACK_FRAMES)
+    }
+
+    @Test
+    fun anUnderrunGrowsTheTrackByTwentyMilliseconds() {
+        assertEquals(2880, SoundLatency.grownTrackFrames(current = 1920, capacity = 9600))
+    }
+
+    @Test
+    fun theTrackGrowsAtMostToItsCapacity() {
+        assertEquals(4096, SoundLatency.grownTrackFrames(current = 4000, capacity = 4096))
+        assertEquals(4096, SoundLatency.grownTrackFrames(current = 4096, capacity = 4096))
+    }
+
+    @Test
+    fun theTrackGrowsAtMostToTwoHundredMilliseconds() {
+        assertEquals(9600, SoundLatency.MAX_TRACK_FRAMES)
+        assertEquals(9600, SoundLatency.grownTrackFrames(current = 9000, capacity = 20000))
+    }
 }
