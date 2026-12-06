@@ -812,13 +812,8 @@ class WaylandWindowContent(
     private val hintBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC000000.toInt() }
     private val hintRect = RectF()
     private val hideHint = Runnable { invalidate() }
-    /** Android ignores a capture request while the window has no focus: then a click takes the mouse. */
-    private val checkCapture = Runnable {
-        if (capture.captured && !hasPointerCapture()) {
-            capture.systemReleased()
-            unlock()
-        }
-    }
+    /** Some time after a capture request: Android may have ignored it (window without focus), then a click takes the mouse. */
+    private val checkCapture = Runnable { apply(capture.settle(hasPointerCapture())) }
 
     override fun pointerLocked(lock: LockedPointer) {
         this.lock = lock
@@ -841,21 +836,36 @@ class WaylandWindowContent(
     /** The mouse is no longer this window's: it was deactivated or minimized, or HandTop paused. */
     fun mouseFocusLost() = apply(capture.focusLost())
 
-    private fun apply(action: MouseCapture.Action) {
+    private fun apply(action: MouseCapture.Action, hint: Boolean = false) {
         when (action) {
             MouseCapture.Action.CAPTURE -> {
                 requestFocus()
                 requestPointerCapture()
                 removeCallbacks(checkCapture)
                 postDelayed(checkCapture, CAPTURE_CHECK_MS)
+                // A window that still has the capture hears nothing back from Android.
+                apply(capture.asked(hasPointerCapture()))
             }
             MouseCapture.Action.RELEASE -> {
                 removeCallbacks(checkCapture)
                 releasePointerCapture()
                 unlock()
             }
+            MouseCapture.Action.ACTIVATE -> activateLock(hint)
+            MouseCapture.Action.DEACTIVATE -> unlock()
             MouseCapture.Action.NONE -> Unit
         }
+    }
+
+    /** HandTop holds the mouse for this window: the program's lock becomes active. */
+    private fun activateLock(hint: Boolean) {
+        val lock = lock ?: return
+        server.seat.activateLock(lock)
+        if (!hint) return
+        hintUntil = SystemClock.uptimeMillis() + HINT_MS
+        invalidate()
+        removeCallbacks(hideHint)
+        postDelayed(hideHint, HINT_MS)
     }
 
     /** The program's lock is no longer active; a oneshot lock is spent, and clicks no longer take the mouse. */
@@ -869,23 +879,16 @@ class WaylandWindowContent(
     }
 
     override fun onPointerCaptureChange(hasCapture: Boolean) {
-        val lock = lock
         if (hasCapture) {
-            if (!capture.captured || lock == null) {
+            if (lock == null) {
                 releasePointerCapture()
                 return
             }
             removeCallbacks(checkCapture)
-            server.seat.activateLock(lock)
-            hintUntil = SystemClock.uptimeMillis() + HINT_MS
-            invalidate()
-            removeCallbacks(hideHint)
-            postDelayed(hideHint, HINT_MS)
-        } else if (capture.captured) {
-            // Android ended it (another app or the notification shade took the focus).
-            capture.systemReleased()
-            unlock()
         }
+        // Without capture: Android ended it (another app or the notification shade took the
+        // focus), or it is the release HandTop asked for just before asking again.
+        apply(capture.systemChanged(hasCapture), hint = true)
     }
 
     override fun onCapturedPointerEvent(event: MotionEvent): Boolean {

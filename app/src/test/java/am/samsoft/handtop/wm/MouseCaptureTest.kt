@@ -1,6 +1,8 @@
 package am.samsoft.handtop.wm
 
+import am.samsoft.handtop.wm.MouseCapture.Action.ACTIVATE
 import am.samsoft.handtop.wm.MouseCapture.Action.CAPTURE
+import am.samsoft.handtop.wm.MouseCapture.Action.DEACTIVATE
 import am.samsoft.handtop.wm.MouseCapture.Action.NONE
 import am.samsoft.handtop.wm.MouseCapture.Action.RELEASE
 import org.junit.Assert.assertEquals
@@ -58,10 +60,69 @@ class MouseCaptureTest {
         assertEquals(CAPTURE, c.clicked())
     }
 
-    @Test fun systemReleaseKeepsLockForClick() {
+    @Test fun androidGrantingTheCaptureActivatesTheLock() {
+        assertEquals(CAPTURE, c.lockRequested(true))
+        assertEquals(NONE, c.asked(held = false))
+        assertEquals(ACTIVATE, c.systemChanged(true))
+    }
+
+    @Test fun androidEndingTheCaptureKeepsLockForClick() {
         c.lockRequested(true)
-        c.systemReleased()
+        c.asked(held = false)
+        c.systemChanged(true)
+        assertEquals(DEACTIVATE, c.systemChanged(false))
         assertFalse(c.captured)
         assertEquals(CAPTURE, c.clicked())
+    }
+
+    @Test fun relockWhileAndroidStillHoldsTheCaptureActivatesAtOnce() {
+        // AssaultCube restarting its video mode: the window loses the focus for a moment, Wine
+        // drops its lock and makes a new one. Release and request cancel out in Android, which
+        // then reports nothing: the new lock was never activated and every click was lost.
+        c.lockRequested(true)
+        c.asked(held = false)
+        c.systemChanged(true)
+        assertEquals(RELEASE, c.focusLost())
+        assertEquals(NONE, c.lockEnded())
+        assertEquals(CAPTURE, c.lockRequested(true))
+        assertEquals(ACTIVATE, c.asked(held = true))
+        assertTrue(c.captured)
+    }
+
+    @Test fun releaseReportedAfterTheNewRequestKeepsTheCapture() {
+        c.lockRequested(true)
+        c.asked(held = false)
+        c.systemChanged(true)
+        c.focusLost()
+        c.lockEnded()
+        c.lockRequested(true)
+        c.asked(held = true)
+        // Android reports the release that came before the new request, then the request.
+        assertEquals(NONE, c.systemChanged(false))
+        assertTrue(c.captured)
+        assertEquals(ACTIVATE, c.systemChanged(true))
+    }
+
+    @Test fun noAnswerAfterAskingIsSettledByTheCheck() {
+        c.lockRequested(true)
+        c.asked(held = false)
+        assertEquals(DEACTIVATE, c.settle(held = false))
+        assertFalse(c.captured)
+        assertEquals(CAPTURE, c.clicked())
+    }
+
+    @Test fun androidEndingTheCaptureAfterTheCheckIsNotIgnored() {
+        c.lockRequested(true)
+        c.asked(held = true)
+        assertEquals(ACTIVATE, c.settle(held = true))
+        assertEquals(DEACTIVATE, c.systemChanged(false))
+        assertFalse(c.captured)
+    }
+
+    @Test fun captureNobodyWantsIsGivenBack() {
+        assertEquals(RELEASE, c.systemChanged(true))
+        c.lockRequested(true)
+        c.hotkey()
+        assertEquals(RELEASE, c.systemChanged(true))
     }
 }
