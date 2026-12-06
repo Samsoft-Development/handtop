@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -142,6 +143,22 @@ JNIEXPORT void JNICALL JNI(shutdown)(JNIEnv *env, jclass cls, jint fd)
 {
 	(void) env; (void) cls;
 	shutdown(fd, SHUT_RDWR);
+}
+
+/* Sets a pipe's capacity (Linux rounds it up to whole pages). Returns the new one, or -errno. */
+JNIEXPORT jint JNICALL JNI(setPipeSize)(JNIEnv *env, jclass cls, jint fd, jint size)
+{
+	(void) env; (void) cls;
+	int r = fcntl(fd, F_SETPIPE_SZ, size);
+	return r < 0 ? -errno : r;
+}
+
+/* Bytes waiting to be read in a pipe or socket (FIONREAD), or -errno. */
+JNIEXPORT jint JNICALL JNI(queuedBytes)(JNIEnv *env, jclass cls, jint fd)
+{
+	(void) env; (void) cls;
+	int n = 0;
+	return ioctl(fd, FIONREAD, &n) < 0 ? -errno : n;
 }
 
 /* Maps a client's shared-memory pool read-only. Returns the address, or 0. */

@@ -18,6 +18,11 @@ object Native {
     @JvmStatic external fun close(fd: Int)
     @JvmStatic external fun shutdown(fd: Int)
 
+    /** Sets a pipe's capacity in bytes (rounded up to whole pages); returns the new one. */
+    @JvmStatic external fun setPipeSize(fd: Int, bytes: Int): Int
+    /** Bytes waiting to be read (FIONREAD). */
+    @JvmStatic external fun queuedBytes(fd: Int): Int
+
     @JvmStatic external fun mmap(fd: Int, size: Int): Long
     @JvmStatic external fun munmap(addr: Long, size: Int)
     @JvmStatic external fun memfdWithData(data: ByteArray): Int
