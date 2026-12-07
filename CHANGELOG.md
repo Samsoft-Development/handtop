@@ -3,6 +3,38 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## 0.6.0 — 2026-12-07 · alpha
+
+### Changes
+
+- **Older Windows games.** Checked with AssaultCube, Quake III Arena (demo), Unreal Tournament
+  and Trackmania Nations Forever, full screen in DeX: 56–93 frames per second (Trackmania's
+  races about 26, held back by the processor).
+  - **Mouse capture.** A game that takes the mouse gets its movements, and the cursor is
+    hidden. Ctrl+Alt+G gives the mouse back (a hint says so); a click into the game takes it
+    again. Switching to another window, minimizing, HandTop going to the background or the
+    game quitting give it back too.
+  - **True full screen.** A game that asks for full screen gets a window without a frame over
+    the whole desktop, and the taskbar hides (Ctrl+Alt+T shows it). 4:3 pictures get bars on
+    the sides.
+  - Windows programs see 2 GB of video memory.
+  - Programs started by a `.bat` file now appear in Start.
+- **GPU windows without copies** (Snapdragon phones). Vulkan programs, OpenGL programs (through
+  Zink) and Windows programs now draw straight into buffers that HandTop shows as they are
+  (glmark2: build 260 → 401 frames per second, score 227 → 283). X11 programs still copy their
+  frames. The GPU drivers (Mesa 26.3.1, revision 3) update themselves at the next Linux session.
+- **Faster sound.** Linux sound came about 0.46 s late; now about 0.1 s on the phone's speaker
+  and 0.11–0.14 s in DeX. On a phone that cannot keep up, HandTop adds a little delay instead of
+  crackling.
+
+### Fixes
+
+- Games no longer run the phone out of memory while a map loads: AssaultCube took up to 4.8 GB
+  of GPU memory, and now stays under 0.7 GB.
+- Typing fast in Windows programs no longer loses letters: Notepad++'s word list opens under
+  the caret without taking the keyboard.
+- Switching the theme or the scale no longer leaves the old desktop in memory.
+
 ## 0.5.0 — 2026-12-05 · alpha
 
 ### Important: a new package name
