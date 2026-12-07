@@ -1,0 +1,559 @@
+HandTop: Wayland swapchains over HandTop's own GPU buffers (handtop_buffers_v1).
+
+HandTop shows a window's frames with Android's compositor, which takes only buffers Android
+allocated. With this patch the swapchain asks HandTop for its buffers (dma-bufs), creates linear
+images over them and the application renders straight into them: no frame is copied. Without
+the extension, or on any failure, the swapchain takes the usual path (patch 0002: wl_shm).
+Turnip built for KGSL alone has no libdrm, so Mesa leaves out the DRM image type: the swapchain
+is set up with the CPU image type, then its images are replaced and nothing is copied.
+build-mesa.sh copies native/protocols/handtop-buffers-v1.xml into src/vulkan/wsi first.
+HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's buffers failed.
+
+--- a/src/vulkan/wsi/meson.build	2026-12-06 01:33:19.083772400 +0400
++++ b/src/vulkan/wsi/meson.build	2026-12-06 01:34:45.528805800 +0400
+@@ -25,6 +25,9 @@
+   links_vulkan_wsi += libloader_wayland_helper
+   files_vulkan_wsi += wp_files['linux-drm-syncobj-v1']
+   files_vulkan_wsi += wp_files['color-management-v1']
++  # HandTop's GPU buffers; build-mesa.sh copies the XML here from HandTop.
++  files_vulkan_wsi += mod_wl.scan_xml('handtop-buffers-v1.xml',
++                                      include_core_only : false)
+ endif
+ 
+ if with_platform_windows
+--- a/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 01:33:19.020658000 +0400
++++ b/src/vulkan/wsi/wsi_common_wayland.c	2026-12-06 02:03:42.971723100 +0400
+@@ -49,6 +49,7 @@
+ #include "linux-drm-syncobj-v1-client-protocol.h"
+ #include "tearing-control-v1-client-protocol.h"
+ #include "color-management-v1-client-protocol.h"
++#include "handtop-buffers-v1-client-protocol.h"
+ 
+ #include <util/cnd_monotonic.h>
+ #include <util/compiler.h>
+@@ -115,6 +116,9 @@
+ 
+    struct wp_color_manager_v1 *color_manager;
+ 
++   /* HandTop's GPU buffers (WSI_WL_BUFFER_HANDTOP) */
++   struct handtop_buffers_v1 *handtop_buffers;
++
+    struct dmabuf_feedback dmabuf_feedback;
+ 
+    struct u_vector color_primaries;
+@@ -167,12 +171,25 @@
+    unsigned shm_size;
+ 
+    struct wp_linux_drm_syncobj_timeline_v1 *wl_syncobj_timeline[WSI_ES_COUNT];
++
++   /* WSI_WL_BUFFER_HANDTOP: the buffer HandTop allocated for this image */
++   struct {
++      struct wl_buffer *buffer; /* until wsi_wl_image_init takes it */
++      int fd;                   /* the dma-buf, until the driver imports it */
++      uint32_t stride;
++      uint32_t offset;
++      bool ready;
++      /* For HANDTOP_WSI_DEBUG: 0 image, 1 memory, 2 imported. */
++      int step;
++   } handtop;
+ };
+ 
+ enum wsi_wl_buffer_type {
+    WSI_WL_BUFFER_NATIVE,
+    WSI_WL_BUFFER_GPU_SHM,
+    WSI_WL_BUFFER_SHM_MEMCPY,
++   /* Linear images over HandTop's own GPU buffers: no copy at all */
++   WSI_WL_BUFFER_HANDTOP,
+ };
+ 
+ struct wsi_wl_surface {
+@@ -252,6 +269,10 @@
+ 
+    struct wsi_image_timing_request timing_request;
+ 
++   /* WSI_WL_BUFFER_HANDTOP: the layout of HandTop's buffers */
++   VkSubresourceLayout handtop_plane;
++   VkImageDrmFormatModifierExplicitCreateInfoEXT handtop_modifier;
++
+    struct wsi_wl_image images[0];
+ };
+ VK_DEFINE_NONDISP_HANDLE_CASTS(wsi_wl_swapchain, base.base, VkSwapchainKHR,
+@@ -1497,6 +1518,38 @@
+ #define MESA_WL_FIXES_VERSION 1
+ #endif
+ 
++/* handtop_buffers_v1 answers. The image that waits for a buffer is the
++ * buffer's user data (wsi_wl_handtop_get_buffers).
++ */
++static void
++handtop_buffer_ready(void *data, struct handtop_buffers_v1 *handtop_buffers,
++                     struct wl_buffer *buffer, int32_t fd, uint32_t stride,
++                     uint32_t offset)
++{
++   struct wsi_wl_image *image = buffer ? wl_buffer_get_user_data(buffer) : NULL;
++
++   if (!image || image->handtop.ready) {
++      close(fd);
++      return;
++   }
++   image->handtop.fd = fd;
++   image->handtop.stride = stride;
++   image->handtop.offset = offset;
++   image->handtop.ready = true;
++}
++
++static void
++handtop_buffer_failed(void *data, struct handtop_buffers_v1 *handtop_buffers,
++                      struct wl_buffer *buffer)
++{
++   /* The image stays without a buffer: the swapchain takes wl_shm. */
++}
++
++static const struct handtop_buffers_v1_listener handtop_buffers_listener = {
++   handtop_buffer_ready,
++   handtop_buffer_failed,
++};
++
+ static void
+ registry_handle_global(void *data, struct wl_registry *registry,
+                        uint32_t name, const char *interface, uint32_t version)
+@@ -1526,6 +1579,13 @@
+       }
+    }
+ 
++   if (strcmp(interface, handtop_buffers_v1_interface.name) == 0) {
++      display->handtop_buffers =
++         wl_registry_bind(registry, name, &handtop_buffers_v1_interface, 1);
++      handtop_buffers_v1_add_listener(display->handtop_buffers,
++                                      &handtop_buffers_listener, display);
++   }
++
+    if (strcmp(interface, wp_presentation_interface.name) == 0) {
+       if (version > 1)
+          display->wp_presentation_version = 2;
+@@ -1609,6 +1669,8 @@
+       wp_tearing_control_manager_v1_destroy(display->tearing_control_manager);
+    if (display->color_manager)
+       wp_color_manager_v1_destroy(display->color_manager);
++   if (display->handtop_buffers)
++      handtop_buffers_v1_destroy(display->handtop_buffers);
+    if (display->wl_display_wrapper)
+       wl_proxy_wrapper_destroy(display->wl_display_wrapper);
+    if (display->queue)
+@@ -3658,6 +3720,13 @@
+       break;
+    }
+ 
++   case WSI_WL_BUFFER_HANDTOP:
++      /* The memory is the buffer's (wsi_wl_handtop_create_mem) */
++      loader_wayland_wrap_buffer(&image->wayland_buffer,
++                                 image->handtop.buffer);
++      image->handtop.buffer = NULL;
++      break;
++
+    case WSI_WL_BUFFER_NATIVE: {
+       assert(display->wl_dmabuf);
+ 
+@@ -3732,10 +3801,33 @@
+    return VK_ERROR_OUT_OF_HOST_MEMORY;
+ }
+ 
++/* WSI_WL_BUFFER_HANDTOP: lets go of an image's HandTop buffer that no image
++ * took over yet. */
++static void
++wsi_wl_handtop_drop_buffer(struct wsi_wl_image *image)
++{
++   if (image->handtop.buffer)
++      wl_buffer_destroy(image->handtop.buffer);
++   if (image->handtop.fd >= 0)
++      close(image->handtop.fd);
++   image->handtop.buffer = NULL;
++   image->handtop.fd = -1;
++   image->handtop.ready = false;
++}
++
++static void
++wsi_wl_handtop_drop_buffers(struct wsi_wl_swapchain *chain, uint32_t count)
++{
++   for (uint32_t i = 0; i < count; i++)
++      wsi_wl_handtop_drop_buffer(&chain->images[i]);
++}
++
+ static void
+ wsi_wl_swapchain_images_free(struct wsi_wl_swapchain *chain)
+ {
+    for (uint32_t i = 0; i < chain->base.image_count; i++) {
++      if (chain->buffer_type == WSI_WL_BUFFER_HANDTOP)
++         wsi_wl_handtop_drop_buffer(&chain->images[i]);
+       for (uint32_t j = 0; j < WSI_ES_COUNT; j++) {
+          if (chain->images[i].wl_syncobj_timeline[j])
+             wp_linux_drm_syncobj_timeline_v1_destroy(chain->images[i].wl_syncobj_timeline[j]);
+@@ -3826,6 +3918,272 @@
+    return VK_SUCCESS;
+ }
+ 
++/* HandTop, a desktop for Android (https://github.com/nokiastore9/handtop),
++ * shows a window's frames with Android's compositor, which only takes buffers
++ * that Android allocated. Its handtop_buffers_v1 extension hands such buffers
++ * to the client as dma-bufs: the application renders straight into them and
++ * HandTop shows the very same memory, with no copy on either side.
++ */
++
++/* HANDTOP_WSI_DEBUG=1: why HandTop's buffers were not used, on stderr. */
++static bool
++wsi_wl_handtop_debug_on(void)
++{
++   const char *debug = getenv("HANDTOP_WSI_DEBUG");
++   return debug && strcmp(debug, "1") == 0;
++}
++
++#define wsi_wl_handtop_debug(...) \
++   do { if (wsi_wl_handtop_debug_on()) fprintf(stderr, "handtop-wsi: " __VA_ARGS__); } while (0)
++
++static uint32_t
++wsi_wl_handtop_drm_format(VkFormat vk_format, bool alpha)
++{
++   switch (vk_format) {
++   case VK_FORMAT_R8G8B8A8_UNORM:
++   case VK_FORMAT_R8G8B8A8_SRGB:
++      return alpha ? DRM_FORMAT_ABGR8888 : DRM_FORMAT_XBGR8888;
++   case VK_FORMAT_B8G8R8A8_UNORM:
++   case VK_FORMAT_B8G8R8A8_SRGB:
++      return alpha ? DRM_FORMAT_ARGB8888 : DRM_FORMAT_XRGB8888;
++   default:
++      return DRM_FORMAT_INVALID;
++   }
++}
++
++/* NULL when a swapchain can take HandTop's buffers, otherwise why not. */
++static const char *
++wsi_wl_handtop_unusable(struct wsi_wl_display *display,
++                        const struct wsi_device *wsi_device, VkDevice device,
++                        const VkSwapchainCreateInfoKHR *pCreateInfo,
++                        uint32_t *drm_format)
++{
++   VK_FROM_HANDLE(vk_device, dev, device);
++
++   if (!display->handtop_buffers)
++      return "no handtop_buffers_v1";
++   /* HandTop shows a buffer as soon as it is committed: the CPU must wait
++    * for the rendering first, which wsi_common_queue_present does for such
++    * devices (Turnip on KGSL is one).
++    */
++   if (!wsi_device->sw)
++      return "the device presents without a CPU wait";
++   if (!dev->physical->supported_extensions.EXT_external_memory_dma_buf ||
++       !dev->physical->supported_extensions.EXT_image_drm_format_modifier)
++      return "no dma-buf import";
++
++   *drm_format = wsi_wl_handtop_drm_format(pCreateInfo->imageFormat,
++                                           pCreateInfo->compositeAlpha ==
++                                           VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR);
++   if (*drm_format == DRM_FORMAT_INVALID)
++      return "image format";
++
++   return NULL;
++}
++
++/* Asks HandTop for a buffer per image. True when every image got one, all
++ * with the same layout; otherwise none is kept and *reason says why.
++ */
++static bool
++wsi_wl_handtop_get_buffers(struct wsi_wl_swapchain *chain, uint32_t count,
++                           const VkSwapchainCreateInfoKHR *pCreateInfo,
++                           uint32_t drm_format, const char **reason)
++{
++   struct wsi_wl_display *display = chain->wsi_wl_surface->display;
++   const VkExtent2D extent = pCreateInfo->imageExtent;
++
++   for (uint32_t i = 0; i < count; i++) {
++      chain->images[i].handtop.buffer = NULL;
++      chain->images[i].handtop.fd = -1;
++      chain->images[i].handtop.ready = false;
++   }
++
++   *reason = NULL;
++   for (uint32_t i = 0; i < count; i++) {
++      struct wl_buffer *buffer =
++         handtop_buffers_v1_create_buffer(display->handtop_buffers,
++                                          extent.width, extent.height,
++                                          drm_format);
++      if (!buffer) {
++         *reason = "out of memory";
++         break;
++      }
++      /* handtop_buffer_ready() finds the image through it */
++      wl_buffer_set_user_data(buffer, &chain->images[i]);
++      chain->images[i].handtop.buffer = buffer;
++   }
++
++   if (!*reason &&
++       wl_display_roundtrip_queue(display->wl_display, display->queue) < 0)
++      *reason = "lost the connection";
++
++   for (uint32_t i = 0; i < count && !*reason; i++) {
++      const struct wsi_wl_image *image = &chain->images[i];
++
++      if (!image->handtop.ready)
++         *reason = "HandTop had no buffer";
++      else if (image->handtop.stride < extent.width * 4 ||
++               image->handtop.stride != chain->images[0].handtop.stride ||
++               image->handtop.offset != chain->images[0].handtop.offset)
++         *reason = "unexpected buffer layout";
++   }
++
++   if (*reason) {
++      wsi_wl_handtop_drop_buffers(chain, count);
++      return false;
++   }
++   return true;
++}
++
++/* An image's memory: its HandTop dma-buf, imported. */
++static VkResult
++wsi_wl_handtop_create_mem(const struct wsi_swapchain *chain,
++                          const struct wsi_image_info *info,
++                          struct wsi_image *image)
++{
++   const struct wsi_device *wsi = chain->wsi;
++   struct wsi_wl_image *wl_image = (struct wsi_wl_image *)image;
++   VkResult result;
++
++   VkMemoryRequirements reqs;
++   wsi->GetImageMemoryRequirements(chain->device, image->image, &reqs);
++
++   wl_image->handtop.step = 1;
++   const off_t dma_buf_size = lseek(wl_image->handtop.fd, 0, SEEK_END);
++   if (dma_buf_size < 0 || (uint64_t)dma_buf_size < reqs.size) {
++      wsi_wl_handtop_debug("the image needs %llu bytes, the dma-buf has %lld\n",
++                           (unsigned long long)reqs.size, (long long)dma_buf_size);
++      return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   }
++
++   const VkMemoryDedicatedAllocateInfo dedicated = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO,
++      .image = image->image,
++   };
++   const VkImportMemoryFdInfoKHR import = {
++      .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR,
++      .pNext = &dedicated,
++      .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
++      .fd = wl_image->handtop.fd,
++   };
++   const VkMemoryAllocateInfo allocate = {
++      .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++      .pNext = &import,
++      .allocationSize = dma_buf_size,
++      .memoryTypeIndex =
++         wsi_select_device_memory_type(wsi, reqs.memoryTypeBits),
++   };
++   result = wsi->AllocateMemory(chain->device, &allocate, &chain->alloc,
++                                &image->memory);
++   if (result != VK_SUCCESS) {
++      wsi_wl_handtop_debug("importing the dma-buf failed (%d)\n", result);
++      return result;
++   }
++
++   /* The driver owns the fd now. */
++   wl_image->handtop.step = 2;
++   wl_image->handtop.fd = -1;
++
++   image->drm_modifier = DRM_FORMAT_MOD_LINEAR;
++   image->num_planes = 1;
++   image->sizes[0] = reqs.size;
++   image->offsets[0] = wl_image->handtop.offset;
++   image->row_pitches[0] = wl_image->handtop.stride;
++
++   return VK_SUCCESS;
++}
++
++/* The images: linear, laid out as HandTop's buffers, their memory imported. */
++static VkResult
++wsi_wl_handtop_configure_image(struct wsi_wl_swapchain *chain,
++                               const VkSwapchainCreateInfoKHR *pCreateInfo)
++{
++   struct wsi_image_info *info = &chain->base.image_info;
++
++   wsi_destroy_image_info(&chain->base, info);
++   VkResult result =
++      wsi_configure_image(&chain->base, pCreateInfo,
++                          VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, info);
++   if (result != VK_SUCCESS)
++      return result;
++
++   info->create.tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
++   chain->handtop_plane = (VkSubresourceLayout) {
++      .offset = chain->images[0].handtop.offset,
++      .rowPitch = chain->images[0].handtop.stride,
++   };
++   chain->handtop_modifier = (VkImageDrmFormatModifierExplicitCreateInfoEXT) {
++      .sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT,
++      .drmFormatModifier = DRM_FORMAT_MOD_LINEAR,
++      .drmFormatModifierPlaneCount = 1,
++      .pPlaneLayouts = &chain->handtop_plane,
++   };
++   __vk_append_struct(&info->create, &chain->handtop_modifier);
++   info->create_mem = wsi_wl_handtop_create_mem;
++
++   return VK_SUCCESS;
++}
++
++/* Makes the images right after wsi_swapchain_init, so that a failure can
++ * still take the usual path. On failure no image and no buffer is left.
++ */
++static VkResult
++wsi_wl_handtop_create_images(struct wsi_wl_swapchain *chain,
++                             const VkSwapchainCreateInfoKHR *pCreateInfo,
++                             uint32_t count,
++                             const VkAllocationCallbacks *pAllocator)
++{
++   VkResult result;
++
++   chain->buffer_type = WSI_WL_BUFFER_HANDTOP;
++   chain->base.image_count = count;
++
++   /* The application renders straight into the buffers: no copy into host
++    * memory, which wsi_swapchain_init chose for the CPU image type.
++    */
++   chain->base.blit.type = WSI_SWAPCHAIN_NO_BLIT;
++   result = wsi_wl_handtop_configure_image(chain, pCreateInfo);
++
++   for (uint32_t i = 0; i < count && result == VK_SUCCESS; i++) {
++      chain->images[i].handtop.step = 0;
++      result = wsi_wl_image_init(chain, &chain->images[i], pCreateInfo,
++                                 pAllocator);
++      if (result != VK_SUCCESS)
++         wsi_wl_handtop_debug("image %u (format %d, usage 0x%x, stride %u, "
++                              "offset %u) failed at step %d (%d)\n", i,
++                              pCreateInfo->imageFormat,
++                              pCreateInfo->imageUsage,
++                              chain->handtop_plane.rowPitch ?
++                              (unsigned)chain->handtop_plane.rowPitch :
++                              chain->images[i].handtop.stride,
++                              (unsigned)chain->handtop_plane.offset,
++                              chain->images[i].handtop.step, result);
++   }
++
++   if (result != VK_SUCCESS)
++      wsi_wl_swapchain_images_free(chain);
++   return result;
++}
++
++/* HANDTOP_WSI_DEBUG=1: one line per swapchain on stderr. */
++static void
++wsi_wl_handtop_report(const struct wsi_device *wsi_device,
++                      const VkSwapchainCreateInfoKHR *pCreateInfo,
++                      uint32_t drm_format, uint32_t count, const char *reason)
++{
++   if (!wsi_wl_handtop_debug_on())
++      return;
++
++   if (reason) {
++      fprintf(stderr, "handtop-wsi: %s (%s)\n",
++              wsi_device->sw ? "wl_shm" : "linux-dmabuf", reason);
++   } else {
++      fprintf(stderr, "handtop-wsi: shared %ux%u %.4s x%u\n",
++              pCreateInfo->imageExtent.width, pCreateInfo->imageExtent.height,
++              (const char *)&drm_format, count);
++   }
++}
++
+ static VkResult
+ wsi_wl_surface_create_swapchain(VkIcdSurfaceBase *icd_surface,
+                                 VkDevice device,
+@@ -3937,13 +4295,39 @@
+ 
+    chain->color.colorspace = pCreateInfo->imageColorSpace;
+ 
++   /* HandTop: frames go into GPU buffers that HandTop allocated and shows
++    * as they are. On any failure the swapchain takes the usual path.
++    */
++   uint32_t handtop_format = DRM_FORMAT_INVALID;
++   const char *handtop_reason =
++      wsi_wl_handtop_unusable(wsi_wl_surface->display, wsi_device, device,
++                              pCreateInfo, &handtop_format);
++   bool handtop = handtop_reason == NULL;
++   if (handtop) {
++      /* HandTop gives a buffer back only frames after it was replaced */
++      num_images = MAX2(num_images, WSI_WL_BUMPED_NUM_IMAGES);
++      handtop = wsi_wl_handtop_get_buffers(chain, num_images, pCreateInfo,
++                                           handtop_format, &handtop_reason);
++   }
++
++handtop_fallback: ;
+    enum wsi_wl_buffer_type buffer_type;
+    struct wsi_base_image_params *image_params = NULL;
+    struct wsi_cpu_image_params cpu_image_params;
+    struct wsi_drm_image_params drm_image_params;
+    uint32_t num_drm_modifiers = 0;
+    const uint64_t *drm_modifiers = NULL;
+-   if (wsi_device->sw) {
++   if (handtop) {
++      /* Images over HandTop's dma-bufs: wsi_wl_handtop_create_images
++       * replaces what wsi_swapchain_init sets up. The CPU image type, since
++       * Turnip built for KGSL alone has no libdrm and so no DRM image type.
++       */
++      cpu_image_params = (struct wsi_cpu_image_params) {
++         .base.image_type = WSI_IMAGE_TYPE_CPU,
++      };
++      buffer_type = WSI_WL_BUFFER_HANDTOP;
++      image_params = &cpu_image_params.base;
++   } else if (wsi_device->sw) {
+       cpu_image_params = (struct wsi_cpu_image_params) {
+          .base.image_type = WSI_IMAGE_TYPE_CPU,
+       };
+@@ -3992,8 +4376,26 @@
+ 
+    result = wsi_swapchain_init(wsi_device, &chain->base, device,
+                                pCreateInfo, image_params, pAllocator);
++   if (handtop) {
++      if (result == VK_SUCCESS) {
++         result = wsi_wl_handtop_create_images(chain, pCreateInfo, num_images,
++                                               pAllocator);
++         if (result != VK_SUCCESS)
++            wsi_swapchain_finish(&chain->base);
++      } else {
++         wsi_wl_handtop_debug("swapchain setup failed (%d)\n", result);
++         wsi_wl_handtop_drop_buffers(chain, num_images);
++      }
++      if (result != VK_SUCCESS) {
++         handtop = false;
++         handtop_reason = "the driver did not take the buffers";
++         goto handtop_fallback;
++      }
++   }
+    if (result != VK_SUCCESS)
+       goto fail;
++   wsi_wl_handtop_report(wsi_device, pCreateInfo, handtop_format, num_images,
++                         handtop_reason);
+ 
+    bool alpha = pCreateInfo->compositeAlpha ==
+                       VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+@@ -4122,10 +4524,13 @@
+    }
+ 
+    for (uint32_t i = 0; i < chain->base.image_count; i++) {
+-      result = wsi_wl_image_init(chain, &chain->images[i],
+-                                 pCreateInfo, pAllocator);
+-      if (result != VK_SUCCESS)
+-         goto fail_free_wl_images;
++      /* HandTop's images exist already (wsi_wl_handtop_create_images) */
++      if (buffer_type != WSI_WL_BUFFER_HANDTOP) {
++         result = wsi_wl_image_init(chain, &chain->images[i],
++                                    pCreateInfo, pAllocator);
++         if (result != VK_SUCCESS)
++            goto fail_free_wl_images;
++      }
+       chain->images[i].busy = false;
+    }
+ 
+@@ -4139,6 +4544,9 @@
+ fail_free_wl_images:
+    wsi_wl_swapchain_images_free(chain);
+ fail_free_wl_chain:
++   /* HandTop's images exist from the start; freeing twice does nothing */
++   if (chain->buffer_type == WSI_WL_BUFFER_HANDTOP)
++      wsi_wl_swapchain_images_free(chain);
+    wsi_wl_swapchain_chain_free(chain, pAllocator);
+ fail:
+    vk_free(pAllocator, chain);

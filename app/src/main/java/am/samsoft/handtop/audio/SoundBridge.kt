@@ -3,13 +3,17 @@ package am.samsoft.handtop.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioTimestamp
 import android.media.AudioTrack
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import android.util.Log
 import am.samsoft.handtop.linux.LinuxEnv
+import am.samsoft.handtop.wayland.Native
 import am.samsoft.handtop.wayland.WaylandServer
 import java.io.File
 import java.io.IOException
@@ -26,6 +30,8 @@ object SoundBridge {
     const val RATE = 48000
     private const val FRAME = 4 // 16-bit stereo
     private const val IDLE_MS = 1000
+    /** How often the latency is logged while playing. */
+    private const val REPORT_MS = 5000L
     private const val FIFO_NAME = "handtop-audio"
     private const val CONFIG = "etc/handtop/pulse.pa"
     private val ALSA_PLUGIN_DIRS = listOf("usr/lib/aarch64-linux-gnu/alsa-lib", "usr/lib64/alsa-lib", "usr/lib/alsa-lib")
@@ -131,11 +137,16 @@ object SoundBridge {
             .setBufferSizeInBytes(
                 maxOf(
                     AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT),
-                    RATE / 10 * 4, // 100 ms
+                    SoundLatency.MAX_TRACK_FRAMES * FRAME,
                 ),
             )
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        // Room for 200 ms, but only 40 ms of it is kept filled; it grows after underruns.
+        if (track.bufferSizeInFrames > SoundLatency.TRACK_FRAMES) track.bufferSizeInFrames = SoundLatency.TRACK_FRAMES
+        val mode = if (track.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY) "fast" else "normal"
+        Log.i(TAG, "track: $mode, ${track.bufferSizeInFrames} of ${track.bufferCapacityInFrames} frames")
         while (true) {
             if (!fifo.exists()) {
                 Thread.sleep(500)
@@ -159,6 +170,13 @@ object SoundBridge {
     private fun pump(fifo: File, buffer: ByteArray, track: AudioTrack) {
         // Non-blocking: opening a FIFO for reading would otherwise wait for a writer forever.
         val fd = Os.open(fifo.path, OsConstants.O_RDONLY or OsConstants.O_NONBLOCK, 0)
+        // The same pipe as a plain descriptor, for libhandtop's pipe calls.
+        val pipe = try {
+            ParcelFileDescriptor.dup(fd)
+        } catch (e: IOException) {
+            Os.close(fd)
+            throw ErrnoException("dup", OsConstants.EIO)
+        }
         try {
             val inode = Os.fstat(fd).st_ino
             val poll = StructPollfd().apply {
@@ -167,11 +185,16 @@ object SoundBridge {
             }
             var playing = false
             var carry = 0 // bytes of an incomplete frame, kept for the next read
+            var written = 0L // frames written since the track was last flushed
+            var nextReport = 0L
+            var underruns = track.underrunCount
+            var sized = sizePipe(pipe.fd)
             while (true) {
                 if (Os.poll(arrayOf(poll), if (playing) IDLE_MS else 1000) == 0) {
                     if (playing) {
                         track.pause()
                         playing = false
+                        underruns = track.underrunCount // the track ran dry before the pause: not an underrun
                         Log.i(TAG, "idle; ${track.playbackHeadPosition} frames played so far")
                     } else if (!fifo.exists() || Os.stat(fifo.path).st_ino != inode) {
                         return // PulseAudio restarted with a new pipe
@@ -184,19 +207,68 @@ object SoundBridge {
                     if (e.errno == OsConstants.EAGAIN) continue else throw e
                 }
                 if (n == 0) return // no writer: PulseAudio is gone
+                if (!sized) sized = sizePipe(pipe.fd)
                 if (!playing) {
                     track.play()
                     playing = true
+                    nextReport = SystemClock.elapsedRealtime() + REPORT_MS
                     Log.i(TAG, "playing")
                 }
                 val total = carry + n
                 val whole = total - total % FRAME
-                if (whole > 0) track.write(buffer, 0, whole)
+                if (whole > 0) {
+                    track.write(buffer, 0, whole)
+                    written += whole / FRAME
+                }
                 carry = total - whole
                 if (carry > 0) System.arraycopy(buffer, whole, buffer, 0, carry)
+                val now = track.underrunCount
+                if (now > underruns) {
+                    underruns = now
+                    grow(track)
+                }
+                if (SystemClock.elapsedRealtime() >= nextReport) {
+                    nextReport = SystemClock.elapsedRealtime() + REPORT_MS
+                    logLatency(track, pipe.fd, written)
+                }
             }
         } finally {
+            pipe.close()
             Os.close(fd)
         }
+    }
+
+    /** The track ran dry: Linux could not keep up with 40 ms, so the track holds 20 ms more. */
+    private fun grow(track: AudioTrack) {
+        val frames = SoundLatency.grownTrackFrames(track.bufferSizeInFrames, track.bufferCapacityInFrames)
+        if (frames > track.bufferSizeInFrames) track.bufferSizeInFrames = frames
+        Log.w(TAG, "underrun; the track holds ${track.bufferSizeInFrames} frames now")
+    }
+
+    /**
+     * Makes the pipe hold [SoundLatency.PIPE_BYTES] instead of Linux's 64 KB, which PulseAudio
+     * keeps full: about 43 ms of sound waiting instead of 341. False while the pipe holds more
+     * than that (EBUSY): tried again after a read.
+     */
+    private fun sizePipe(fd: Int): Boolean {
+        val bytes = Native.setPipeSize(fd, SoundLatency.PIPE_BYTES)
+        when {
+            bytes > 0 -> Log.i(TAG, "pipe holds $bytes bytes")
+            bytes == -OsConstants.EBUSY -> return false
+            else -> Log.w(TAG, "pipe size not set: errno ${-bytes}")
+        }
+        return true
+    }
+
+    /** How far behind the sound is: what waits in the pipe plus what the track has not played. */
+    private fun logLatency(track: AudioTrack, pipeFd: Int, written: Long) {
+        val pipeMs = SoundLatency.pipeMs(Native.queuedBytes(pipeFd).coerceAtLeast(0))
+        val stamp = AudioTimestamp()
+        val trackMs = if (track.getTimestamp(stamp)) {
+            SoundLatency.trackMs(written, stamp.framePosition, System.nanoTime() - stamp.nanoTime)
+        } else {
+            SoundLatency.trackMs(written, track.playbackHeadPosition.toLong() and 0xffffffffL, 0)
+        }
+        Log.i(TAG, "latency ${pipeMs + trackMs} ms (pipe $pipeMs ms, track $trackMs ms)")
     }
 }

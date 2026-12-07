@@ -5,11 +5,13 @@ import android.content.ClipData
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.DragEvent
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -26,6 +28,7 @@ import am.samsoft.handtop.wm.DesktopWindow.Companion.EDGE_BOTTOM
 import am.samsoft.handtop.wm.DesktopWindow.Companion.EDGE_LEFT
 import am.samsoft.handtop.wm.DesktopWindow.Companion.EDGE_RIGHT
 import am.samsoft.handtop.wm.DesktopWindow.Companion.EDGE_TOP
+import am.samsoft.handtop.wm.MouseCapture
 import am.samsoft.handtop.wm.WindowContent
 import am.samsoft.handtop.wm.WindowHost
 
@@ -64,6 +67,9 @@ class WaylandWindowContent(
         fun minimize()
         fun isMaximized(): Boolean
         fun isActive(): Boolean
+        /** The program's own full screen (a game). */
+        fun setFullscreen(fullscreen: Boolean)
+        fun isFullscreen(): Boolean
         /** Fit the desktop window around content of [width] x [height] pixels; false if it keeps its size. */
         fun resizeContent(width: Int, height: Int): Boolean
         /** Look up the program's icon again (its app id changed). */
@@ -88,6 +94,17 @@ class WaylandWindowContent(
     val scale get() = toplevel.pixelScale
     private var host: WindowHost? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** For GPU buffers a program filled in B, G, R order: red and blue swapped on the GPU. */
+    private val swapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(
+            floatArrayOf(
+                0f, 0f, 1f, 0f, 0f,
+                0f, 1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    }
     private val src = Rect()
     private val dst = Rect()
 
@@ -324,6 +341,7 @@ class WaylandWindowContent(
         resources.configuration.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
 
     override fun onDeactivated() {
+        mouseFocusLost()
         fieldWhenDeactivated = ownTextInput() != null
         server.textInputs.removeListener(textInputListener)
         server.textInputs.removeCommitListener(textInputCommitListener)
@@ -346,6 +364,7 @@ class WaylandWindowContent(
     override fun onResizeEnded() = toplevel.resizeEnded()
 
     override fun onClosed() {
+        mouseFocusLost()
         letGoOfServer()
         popupLayer.unregister(this)
         if (server.seat.keyboardFocus === toplevel.surface) server.seat.setKeyboardFocus(null)
@@ -389,13 +408,25 @@ class WaylandWindowContent(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         popupLayer.register(this)
+        // A lock the program made before its window showed.
+        if (lock == null) server.seat.lockFor(this)?.let { pointerLocked(it) }
     }
 
     override fun onDetachedFromWindow() {
+        // Give the mouse back while the view is still in the window: once it is out, Android
+        // ignores the release, and a game that quit without dropping its lock (Quake III) left
+        // the whole desktop without a pointer.
+        mouseFocusLost()
         popupLayer.unregister(this)
         super.onDetachedFromWindow()
     }
     override fun setMaximized(maximized: Boolean) = windowControl.setMaximized(maximized)
+
+    override fun setFullscreen(fullscreen: Boolean) {
+        windowControl.setFullscreen(fullscreen)
+        // After the new layout: the size and the state go together.
+        post { sendState() }
+    }
     override fun minimize() = windowControl.minimize()
     override fun requestSize(width: Int, height: Int) = windowControl.resizeContent(width * scale, height * scale)
 
@@ -442,7 +473,9 @@ class WaylandWindowContent(
     /** Tells the client our size and state (after layout changes or activation). */
     fun sendState() {
         if (width == 0 || height == 0) return
-        toplevel.requestState(width / scale, height / scale, windowControl.isActive(), windowControl.isMaximized())
+        toplevel.requestState(
+            width / scale, height / scale, windowControl.isActive(), windowControl.isMaximized(), windowControl.isFullscreen(),
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -452,8 +485,47 @@ class WaylandWindowContent(
     // ---- drawing ----
 
     override fun onDraw(canvas: Canvas) {
-        drawSurface(canvas, toplevel.surface, toplevel.visibleGeometry(), 0, 0) // popups: the PopupLayer
+        val g = toplevel.visibleGeometry()
+        val fit = letterbox(g)
+        if (fit == null) {
+            drawSurface(canvas, toplevel.surface, g, 0, 0) // popups: the PopupLayer
+        } else {
+            // Full screen in the program's own proportions, black bars around (the background).
+            canvas.save()
+            canvas.translate(fit.left.toFloat(), fit.top.toFloat())
+            canvas.scale(fit.width / (g.width() * scale).toFloat(), fit.height / (g.height() * scale).toFloat())
+            drawSurface(canvas, toplevel.surface, g, 0, 0)
+            canvas.restore()
+        }
+        if (SystemClock.uptimeMillis() < hintUntil) drawHint(canvas)
     }
+
+    /**
+     * Where a full screen program's picture goes in the view (see [Letterbox]): its proportions
+     * are the viewport's source (Wine stretches a game's 800x600 that way) or its buffer's. Null
+     * when not full screen, or nothing to scale.
+     */
+    private fun letterbox(g: Rect): Box? {
+        if (!windowControl.isFullscreen() || g.isEmpty || width == 0 || height == 0) return null
+        val surface = toplevel.surface
+        val fit = Letterbox.fit(width, height, surface.contentWidth, surface.contentHeight)
+        return if (fit == Box(0, 0, width, height) && g.width() * scale == width && g.height() * scale == height) null else fit
+    }
+
+    /** "Ctrl+Alt+G releases the mouse", at the top centre of the window. */
+    private fun drawHint(canvas: Canvas) {
+        val padH = dp(12f)
+        val padV = dp(6f)
+        val metrics = hintPaint.fontMetrics
+        val textWidth = hintPaint.measureText(hintText)
+        val left = (width - textWidth) / 2 - padH
+        val top = dp(16f)
+        hintRect.set(left, top, left + textWidth + 2 * padH, top + metrics.descent - metrics.ascent + 2 * padV)
+        canvas.drawRoundRect(hintRect, dp(8f), dp(8f), hintBack)
+        canvas.drawText(hintText, left + padH, top + padV - metrics.ascent, hintPaint)
+    }
+
+    private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
     /**
      * Draws the [geometry] part of [surface] (with its sub-surfaces) with its top-left at
@@ -475,9 +547,10 @@ class WaylandWindowContent(
         for (part in surface.drawOrder) {
             if (part === surface) {
                 val bitmap = surface.bitmap ?: continue
-                surface.sourceInBuffer()?.let { src.set(it) } ?: src.set(0, 0, bitmap.width, bitmap.height)
+                surface.contentInBitmap(src)
                 dst.set(ox, oy, ox + surface.width * s, oy + surface.height * s)
-                canvas.drawBitmap(bitmap, src, dst, paint)
+                canvas.drawBitmap(bitmap, src, dst, if (surface.swapRedBlue) swapPaint else paint)
+                surface.contentDrawn()
             } else {
                 val sub = part.subsurface ?: continue
                 drawTree(canvas, part, ox + sub.x * s, oy + sub.y * s, depth + 1)
@@ -489,9 +562,18 @@ class WaylandWindowContent(
 
     /** The surface under view pixel (px, py) and the point in its surface coordinates. */
     private fun hit(px: Float, py: Float): Pair<WlSurface, DoubleArray>? {
-        val lx = px / scale.toDouble()
-        val ly = py / scale.toDouble()
         val g = toplevel.visibleGeometry()
+        val fit = letterbox(g)
+        var vx = px
+        var vy = py
+        if (fit != null) {
+            // In the bars: nothing there.
+            val (cx, cy) = Letterbox.toContent(fit, g.width() * scale, g.height() * scale, px, py) ?: return null
+            vx = cx.toFloat()
+            vy = cy.toFloat()
+        }
+        val lx = vx / scale.toDouble()
+        val ly = vy / scale.toDouble()
         val x = lx + g.left
         val y = ly + g.top
         return toplevel.surface.surfaceAt(x, y) ?: (toplevel.surface to doubleArrayOf(x, y))
@@ -501,6 +583,20 @@ class WaylandWindowContent(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         lastRawX = event.rawX
         lastRawY = event.rawY
+        // A mouse click while the game still holds its lock takes the mouse again; the game
+        // does not get that click.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            capture.clicked() == MouseCapture.Action.CAPTURE
+        ) {
+            swallowPress = true
+            apply(MouseCapture.Action.CAPTURE)
+            return true
+        }
+        if (swallowPress) {
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) swallowPress = false
+            return true
+        }
         // The program's drag has the finger: nothing reaches the program (not even the release,
         // which would end its drag) until a new touch.
         if (linuxDragging) {
@@ -515,6 +611,11 @@ class WaylandWindowContent(
         val seat = server.seat
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A full screen program's black bars: the press goes nowhere, nor does the rest of it.
+                if (hit(event.x, event.y) == null) {
+                    swallowPress = true
+                    return true
+                }
                 pressed = true
                 requestFocus()
                 // Alt + drag moves any Linux window, even one without a title bar.
@@ -697,6 +798,156 @@ class WaylandWindowContent(
         return true
     }
 
+    // ---- mouse capture for games (see MouseCapture, PointerConstraints) ----
+
+    private val capture = MouseCapture()
+    /** The program's pointer lock on this window, if any. */
+    private var lock: LockedPointer? = null
+    /** The rest of the mouse press that took the mouse back does not reach the program. */
+    private var swallowPress = false
+    /** Buttons pressed while captured: their releases go to the program, no others. */
+    private var capturedButtons = 0
+    private var hintUntil = 0L
+    private val hintText = context.getString(R.string.mouse_capture_hint)
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+    }
+    private val hintBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC000000.toInt() }
+    private val hintRect = RectF()
+    private val hideHint = Runnable { invalidate() }
+    /** Some time after a capture request: Android may have ignored it (window without focus), then a click takes the mouse. */
+    private val checkCapture = Runnable { apply(capture.settle(hasPointerCapture())) }
+
+    override fun pointerLocked(lock: LockedPointer) {
+        this.lock = lock
+        apply(capture.lockRequested(isActiveWindow() && hasWindowFocus() && hasMouse()))
+    }
+
+    override fun pointerLockGone(lock: LockedPointer) {
+        if (this.lock !== lock) return
+        this.lock = null // gone: it gets no more events
+        apply(capture.lockEnded())
+    }
+
+    /** Ctrl+Alt+G (DesktopActivity). True: the key was this window's, and is swallowed. */
+    fun mouseHotkey(): Boolean {
+        val action = capture.hotkey() ?: return false
+        apply(action)
+        return true
+    }
+
+    /** The mouse is no longer this window's: it was deactivated or minimized, or HandTop paused. */
+    fun mouseFocusLost() = apply(capture.focusLost())
+
+    private fun apply(action: MouseCapture.Action, hint: Boolean = false) {
+        when (action) {
+            MouseCapture.Action.CAPTURE -> {
+                requestFocus()
+                requestPointerCapture()
+                removeCallbacks(checkCapture)
+                postDelayed(checkCapture, CAPTURE_CHECK_MS)
+                // A window that still has the capture hears nothing back from Android.
+                apply(capture.asked(hasPointerCapture()))
+            }
+            MouseCapture.Action.RELEASE -> {
+                removeCallbacks(checkCapture)
+                releasePointerCapture()
+                unlock()
+            }
+            MouseCapture.Action.ACTIVATE -> activateLock(hint)
+            MouseCapture.Action.DEACTIVATE -> unlock()
+            MouseCapture.Action.NONE -> Unit
+        }
+    }
+
+    /** HandTop holds the mouse for this window: the program's lock becomes active. */
+    private fun activateLock(hint: Boolean) {
+        val lock = lock ?: return
+        server.seat.activateLock(lock)
+        if (!hint) return
+        hintUntil = SystemClock.uptimeMillis() + HINT_MS
+        invalidate()
+        removeCallbacks(hideHint)
+        postDelayed(hideHint, HINT_MS)
+    }
+
+    /** The program's lock is no longer active; a oneshot lock is spent, and clicks no longer take the mouse. */
+    private fun unlock() {
+        releaseCapturedButtons()
+        hintUntil = 0
+        invalidate()
+        val lock = lock ?: return
+        server.seat.deactivateLock(lock)
+        if (lock.spent) capture.lockEnded()
+    }
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        if (hasCapture) {
+            if (lock == null) {
+                releasePointerCapture()
+                return
+            }
+            removeCallbacks(checkCapture)
+        }
+        // Without capture: Android ended it (another app or the notification shade took the
+        // focus), or it is the release HandTop asked for just before asking again.
+        apply(capture.systemChanged(hasCapture), hint = true)
+    }
+
+    override fun onCapturedPointerEvent(event: MotionEvent): Boolean {
+        val seat = server.seat
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
+                // Movements Android batched into one event are added up.
+                var dx = event.x
+                var dy = event.y
+                for (i in 0 until event.historySize) {
+                    dx += event.getHistoricalX(i)
+                    dy += event.getHistoricalY(i)
+                }
+                if (dx != 0f || dy != 0f) seat.relativeMotion(dx / scale.toDouble(), dy / scale.toDouble())
+            }
+            MotionEvent.ACTION_BUTTON_PRESS -> linuxButton(event.actionButton)?.let { button ->
+                capturedButtons = capturedButtons or event.actionButton
+                seat.pointerButton(button, true)
+            }
+            MotionEvent.ACTION_BUTTON_RELEASE -> linuxButton(event.actionButton)?.let { button ->
+                if (capturedButtons and event.actionButton == 0) return true
+                capturedButtons = capturedButtons and event.actionButton.inv()
+                seat.pointerButton(button, false)
+            }
+            MotionEvent.ACTION_SCROLL -> seat.pointerAxis(
+                -event.getAxisValue(MotionEvent.AXIS_HSCROLL) * SCROLL_STEP,
+                -event.getAxisValue(MotionEvent.AXIS_VSCROLL) * SCROLL_STEP,
+            )
+        }
+        return true
+    }
+
+    /** Buttons held when the mouse went back: the program sees them released. */
+    private fun releaseCapturedButtons() {
+        for (bit in CAPTURED_BUTTONS) {
+            if (capturedButtons and bit != 0) linuxButton(bit)?.let { server.seat.pointerButton(it, false) }
+        }
+        capturedButtons = 0
+    }
+
+    private fun linuxButton(androidButton: Int): Int? = when (androidButton) {
+        MotionEvent.BUTTON_PRIMARY -> BTN_LEFT
+        MotionEvent.BUTTON_SECONDARY -> BTN_RIGHT
+        MotionEvent.BUTTON_TERTIARY -> BTN_MIDDLE
+        MotionEvent.BUTTON_BACK -> BTN_SIDE
+        MotionEvent.BUTTON_FORWARD -> BTN_EXTRA
+        else -> null
+    }
+
+    /** Captured only with a mouse: with touches alone, nothing changes. */
+    private fun hasMouse() = InputDevice.getDeviceIds().any { id ->
+        InputDevice.getDevice(id)?.supportsSource(InputDevice.SOURCE_MOUSE) == true
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         server.seat.key(event) || super.onKeyDown(keyCode, event)
 
@@ -721,6 +972,18 @@ class WaylandWindowContent(
         const val BTN_LEFT = 0x110
         const val BTN_RIGHT = 0x111
         const val BTN_MIDDLE = 0x112
+        const val BTN_SIDE = 0x113
+        const val BTN_EXTRA = 0x114
+        val CAPTURED_BUTTONS = intArrayOf(
+            MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_TERTIARY,
+            MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD,
+        )
+
+        /** How long the mouse capture hint shows. */
+        const val HINT_MS = 3000L
+
+        /** When a capture request that Android ignored is given up. */
+        const val CAPTURE_CHECK_MS = 500L
         const val SCROLL_STEP = 15.0
         const val MAX_DEPTH = 16
     }

@@ -66,7 +66,8 @@ object LnkFile {
             b.position(pos)
             b.get(bytes)
             pos += length
-            return if (unicode) String(bytes, Charsets.UTF_16LE) else ansi(bytes)
+            // Some writers (NSIS under Wine) count the closing NUL too.
+            return (if (unicode) String(bytes, Charsets.UTF_16LE) else ansi(bytes)).trimEnd('\u0000')
         }
         if (flags and HAS_NAME != 0) string()
         if (flags and HAS_RELATIVE_PATH != 0) string()

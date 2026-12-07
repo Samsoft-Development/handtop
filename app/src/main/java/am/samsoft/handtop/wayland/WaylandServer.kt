@@ -79,6 +79,13 @@ class WaylandServer private constructor(private val app: Context) {
     var outputHeightMm = 0
         private set
 
+    /** The display: density and pixels per inch (its size counts until the desktop's is known). */
+    private val metrics = DisplayMetrics()
+
+    /** The desktop's size in pixels ([DesktopScreen]); 0 until the activity laid it out. */
+    private var desktopWidth = 0
+    private var desktopHeight = 0
+
     init {
         applyDisplay(app.resources.displayMetrics)
     }
@@ -89,6 +96,19 @@ class WaylandServer private constructor(private val app: Context) {
      */
     fun updateDisplay(metrics: DisplayMetrics) {
         if (!applyDisplay(metrics)) return
+        announceDisplay()
+    }
+
+    /** The desktop was laid out at [width] x [height] pixels: that is the screen programs get. */
+    fun updateDesktopSize(width: Int, height: Int) {
+        if (width == desktopWidth && height == desktopHeight) return
+        desktopWidth = width
+        desktopHeight = height
+        if (!applyDisplay(metrics)) return
+        announceDisplay()
+    }
+
+    private fun announceDisplay() {
         Log.i(TAG, "output ${outputWidth}x$outputHeight, scale $scale")
         for (client in clients.toList()) {
             client.resources().filterIsInstance<XdgOutput>().forEach { it.sendInfo(false) }
@@ -99,13 +119,16 @@ class WaylandServer private constructor(private val app: Context) {
     }
 
     private fun applyDisplay(dm: DisplayMetrics): Boolean {
+        if (dm !== metrics) metrics.setTo(dm)
         val newScale = UiScale.waylandScale(dm.density)
-        if (newScale == scale && dm.widthPixels == outputWidth && dm.heightPixels == outputHeight) return false
+        val width = if (desktopWidth > 0) desktopWidth else dm.widthPixels
+        val height = if (desktopHeight > 0) desktopHeight else dm.heightPixels
+        if (newScale == scale && width == outputWidth && height == outputHeight) return false
         scale = newScale
-        outputWidth = dm.widthPixels
-        outputHeight = dm.heightPixels
-        outputWidthMm = (dm.widthPixels / dm.xdpi * 25.4f).toInt()
-        outputHeightMm = (dm.heightPixels / dm.ydpi * 25.4f).toInt()
+        outputWidth = width
+        outputHeight = height
+        outputWidthMm = (width / dm.xdpi * 25.4f).toInt()
+        outputHeightMm = (height / dm.ydpi * 25.4f).toInt()
         return true
     }
 
@@ -123,6 +146,13 @@ class WaylandServer private constructor(private val app: Context) {
         Global(11, "zxdg_output_manager_v1", 2) { c, id, v -> c.register(XdgOutputManager(c, id, v)) },
         Global(12, "zwp_idle_inhibit_manager_v1", 1) { c, id, _ -> c.register(IdleInhibitManager(c, id)) },
         Global(13, "wp_viewporter", 1) { c, id, _ -> c.register(WpViewporter(c, id)) },
+        // Games: mouse look (pointer lock + the mouse's movements).
+        Global(15, "zwp_pointer_constraints_v1", 1) { c, id, _ -> c.register(PointerConstraints(c, id)) },
+        Global(16, "zwp_relative_pointer_manager_v1", 1) { c, id, _ -> c.register(RelativePointerManager(c, id)) },
+    ) + listOfNotNull(
+        // Frames without copies, where the GPU's buffers allow it (Android 10+).
+        Global(14, "handtop_buffers_v1", 1) { c, id, _ -> c.register(HandTopBuffers(c, id)) }
+            .takeIf { SharedBuffers.available },
     )
 
     fun nextSerial() = ++serial
@@ -232,6 +262,49 @@ class WaylandServer private constructor(private val app: Context) {
         }
     }
 
+    // ---- GPU buffers going back to programs (see ReleaseQueue) ----
+
+    /**
+     * Set by the activity: runs the given callback once Android has drawn its next frame
+     * (ViewTreeObserver.registerFrameCommitCallback).
+     */
+    var frameHook: ((() -> Unit) -> Unit)? = null
+        set(value) {
+            field = value
+            frameAsked = false // a callback registered with the previous activity never comes
+        }
+    private val releasing = LinkedHashSet<WlSurface>()
+    private var frameAsked = false
+    private var expiryPosted = false
+
+    /** [surface] holds GPU buffers Android may still read: check them after frames, or after a while. */
+    fun releasesPending(surface: WlSurface) {
+        releasing += surface
+        val hook = frameHook
+        if (!frameAsked && hook != null) {
+            frameAsked = true
+            hook {
+                frameAsked = false
+                forEachReleasing { it.frameDrawn() }
+            }
+        }
+        if (!expiryPosted) {
+            expiryPosted = true
+            main.postDelayed({
+                expiryPosted = false
+                val now = android.os.SystemClock.uptimeMillis()
+                forEachReleasing { it.releaseExpired(now) }
+            }, RELEASE_CHECK_MS)
+        }
+    }
+
+    /** Each surface asks again (releasesPending) while it still has buffers waiting. */
+    private inline fun forEachReleasing(action: (WlSurface) -> Unit) {
+        val surfaces = releasing.toList()
+        releasing.clear()
+        for (s in surfaces) action(s)
+    }
+
     /** A window showed again (or a second passed): its programs may draw. Main thread. */
     fun wakeHiddenFrames() {
         if (hiddenFrames.isEmpty()) return
@@ -250,6 +323,8 @@ class WaylandServer private constructor(private val app: Context) {
         const val TAG = "HandTopWayland"
         const val DEBUG = false
         private const val HIDDEN_FRAME_MS = 1000L
+        /** How often buffers waiting without frames are checked (ReleaseQueue gives them 100 ms). */
+        private const val RELEASE_CHECK_MS = 50L
 
         /** Paths inside the Linux root filesystem (guest view). */
         const val RUNTIME_DIR = "tmp/.handtop-runtime"

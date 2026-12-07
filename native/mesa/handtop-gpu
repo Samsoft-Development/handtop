@@ -15,9 +15,8 @@ export LIBGL_KOPPER_DRI2=1
 # Vulkan: Turnip only (VK_ICD_FILENAMES for older loaders).
 export VK_DRIVER_FILES="$P/share/vulkan/icd.d/freedreno_icd.aarch64.json"
 export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
-# Frames reach HandTop's windows through shared memory (wl_shm, X11 SHM): HandTop does not
-# take GPU buffers (dmabuf) yet, and without this Vulkan finds no way to present.
-export MESA_VK_WSI_DEBUG=sw
+# No MESA_VK_WSI_DEBUG: on KGSL, Turnip presents through HandTop's buffers or shared memory
+# by itself (patches 0002 and 0003).
 
 if [ $# -eq 0 ]; then
     env | grep -E '^(LD_LIBRARY_PATH|__EGL|__GLX|MESA_|GALLIUM_|VK_)' | sort

@@ -149,7 +149,7 @@ class WlShmPool(client: Client, id: Int, private val fd: Int, size: Int) : Resou
         when (opcode) {
             0 -> { // create_buffer(id, offset, width, height, stride, format)
                 val newId = r.newId()
-                val buffer = WlBuffer(client, newId, this, r.int(), r.int(), r.int(), r.int(), r.uint())
+                val buffer = ShmBuffer(client, newId, this, r.int(), r.int(), r.int(), r.int(), r.uint())
                 if (buffer.format != WlShm.FORMAT_ARGB8888 && buffer.format != WlShm.FORMAT_XRGB8888) {
                     throw ProtocolError(id, 0, "unsupported format ${buffer.format}")
                 }
@@ -189,20 +189,26 @@ class WlShmPool(client: Client, id: Int, private val fd: Int, size: Int) : Resou
     }
 }
 
-class WlBuffer(
-    client: Client, id: Int,
-    val pool: WlShmPool,
-    val offset: Int, val width: Int, val height: Int, val stride: Int, val format: Int,
-) : Resource(client, id, 1) {
+/** A buffer a surface shows: in shared memory ([ShmBuffer]) or on the GPU ([SharedBuffer]). */
+abstract class WlBuffer(client: Client, id: Int) : Resource(client, id, 1) {
     override val iface = "wl_buffer"
+    abstract val width: Int
+    abstract val height: Int
 
     override fun dispatch(opcode: Int, r: MessageReader) {
         if (opcode == 0) destroy() else super.dispatch(opcode, r)
     }
 
-    override fun destroyed() = pool.bufferGone()
-
+    /** The program may write into the buffer again. */
     fun release() = event(0)
+}
+
+class ShmBuffer(
+    client: Client, id: Int,
+    val pool: WlShmPool,
+    val offset: Int, override val width: Int, override val height: Int, val stride: Int, val format: Int,
+) : WlBuffer(client, id) {
+    override fun destroyed() = pool.bufferGone()
 }
 
 /** The single output: the HandTop desktop area. */

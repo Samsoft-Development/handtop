@@ -47,6 +47,27 @@ object GpuDrivers {
     private const val MUSL_DEFAULT_PATH = "/lib\n/usr/local/lib\n/usr/lib\n"
     private const val MUSL_OURS = "/$PREFIX/lib"
 
+    /** HandTop's driver settings (drirc), read by Mesa next to its own defaults. */
+    private const val SETTINGS = "$PREFIX/share/drirc.d/10-handtop.conf"
+
+    /**
+     * Windows programs (Wine names a process after its .exe) draw without glthread. With it,
+     * texture uploads stay in GPU memory until the next flush: AssaultCube loads a level with
+     * thousands of them and no frame in between, the phone's RAM (which is the GPU's) ran out
+     * and Android killed HandTop. Mesa does the same for some 32-bit Wine games (mesa#8333).
+     */
+    private val SETTINGS_XML = """
+        |<?xml version="1.0"?>
+        |<!-- Written by HandTop; replaced at every program start. -->
+        |<driconf>
+        |    <device driver="zink">
+        |        <application name="Windows programs (Wine)" executable_regexp="\.[eE][xX][eE]$">
+        |            <option name="mesa_glthread_app_profile" value="0"/>
+        |        </application>
+        |    </device>
+        |</driconf>
+        |""".trimMargin()
+
     /**
      * What acceleration needs from a distribution: where its libraries live, the packages the
      * Mesa build links to (plus glvnd and the Vulkan loader that load it), each with a library
@@ -193,8 +214,6 @@ object GpuDrivers {
         // X11 programs: Xwayland under proot has no DRI3, and GLX then refuses Zink without this.
         "LIBGL_KOPPER_DRI2=1",
         "__GLX_VENDOR_LIBRARY_NAME=handtop",
-        // HandTop takes frames through shared memory (no dmabuf yet); Vulkan presents that way.
-        "MESA_VK_WSI_DEBUG=sw",
     )
 
     /**
@@ -212,6 +231,8 @@ object GpuDrivers {
             if (active) {
                 copyIfDifferent(File(rootfs, "$PREFIX/share/vulkan/icd.d/freedreno_icd.aarch64.json"), File(rootfs, VULKAN_ICD))
             }
+            // Inside the package (handtop-gpu uses it even while acceleration is off).
+            writeSettings(rootfs)
             if (active && !target.glvnd) {
                 setMuslPath(rootfs, true)
             } else if (active) {
@@ -305,6 +326,15 @@ object GpuDrivers {
         File(rootfs, "$dir/VERSION").takeIf { it.isFile }?.readText()?.trim()
     } catch (_: IOException) {
         null
+    }
+
+    /** Puts HandTop's driver settings into the installed Mesa package; nothing without one. */
+    fun writeSettings(rootfs: File) {
+        if (!File(rootfs, PREFIX).isDirectory) return
+        val file = File(rootfs, SETTINGS)
+        if (file.isFile && file.readText() == SETTINGS_XML) return
+        file.parentFile?.mkdirs()
+        file.writeText(SETTINGS_XML)
     }
 
     private fun copyIfDifferent(from: File, to: File) {

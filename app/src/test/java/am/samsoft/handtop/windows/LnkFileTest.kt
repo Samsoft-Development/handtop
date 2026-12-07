@@ -22,6 +22,14 @@ class LnkFileTest {
     }
 
     @Test
+    fun stringsCountingTheirEndingZeroAreRead() {
+        // AssaultCube's installer (NSIS under Wine) counts the closing NUL in the icon's length.
+        val link = LnkFile.parse(fixture("AssaultCube 1.3.0.2.lnk"))!!
+        assertEquals("C:\\Program Files (x86)\\AssaultCube 1.3.0.2\\assaultcube.bat", link.target)
+        assertEquals("C:\\Program Files (x86)\\AssaultCube 1.3.0.2\\docs\\images\\favicon.ico", link.iconLocation)
+    }
+
+    @Test
     fun garbageIsNull() {
         assertNull(LnkFile.parse(ByteArray(10)))
         assertNull(LnkFile.parse("not a shortcut at all, just some text".toByteArray()))

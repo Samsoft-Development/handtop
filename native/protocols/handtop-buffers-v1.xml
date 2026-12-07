@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="handtop_buffers_v1">
+  <copyright>
+    Copyright 2026 SamSoft. Part of HandTop, licensed under the GNU GPL version 3 or later.
+  </copyright>
+
+  <description summary="GPU buffers allocated by the compositor">
+    HandTop draws a window's frames with Android's GPU compositor, which can only take buffers
+    Android allocated itself. With this extension the compositor allocates the buffers, hands
+    their memory (a dma-buf) to the client, and shows the very buffer the client rendered into:
+    no frame is copied.
+
+    The compositor advertises the global only where this works (Android 10 or newer, a GPU
+    whose buffers are plain linear dma-bufs). Clients that do not bind it, or get
+    buffer_failed, use wl_shm as before.
+  </description>
+
+  <interface name="handtop_buffers_v1" version="1">
+    <description summary="allocates GPU buffers for a client">
+      Buffers are 4 bytes per pixel, linear (no tiling, no compression), at least
+      stride x height bytes from the offset. The client renders into the dma-buf and attaches
+      the wl_buffer to a surface as usual; it must make sure rendering has finished before the
+      commit, because the compositor shows the buffer at once.
+
+      wl_buffer.release is sent only once the compositor no longer reads the buffer, which can
+      be a few frames after it was replaced: a client should keep at least three buffers, four
+      to never wait.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="unbind; buffers already made stay valid"/>
+    </request>
+
+    <request name="create_buffer">
+      <description summary="allocate a buffer">
+        Format is a DRM fourcc code: AB24 or XB24 (bytes R, G, B, then A or unused) or AR24 or
+        XR24 (bytes B, G, R, then A or unused). Width and height are 1 to 8192. The answer is
+        buffer_ready or buffer_failed with this wl_buffer. After buffer_failed the client
+        destroys the wl_buffer and attaching it shows nothing.
+      </description>
+      <arg name="buffer" type="new_id" interface="wl_buffer"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="format" type="uint"/>
+    </request>
+
+    <event name="buffer_ready">
+      <description summary="the buffer and its memory">
+        The dma-buf with the pixels, the row pitch in bytes and the offset of the first pixel.
+      </description>
+      <arg name="buffer" type="object" interface="wl_buffer"/>
+      <arg name="dmabuf" type="fd"/>
+      <arg name="stride" type="uint"/>
+      <arg name="offset" type="uint"/>
+    </event>
+
+    <event name="buffer_failed">
+      <description summary="no buffer: use wl_shm"/>
+      <arg name="buffer" type="object" interface="wl_buffer"/>
+    </event>
+  </interface>
+</protocol>

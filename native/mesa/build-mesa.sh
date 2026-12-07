@@ -19,13 +19,15 @@ set -eu
 MESA_VERSION=26.3.1
 MESA_SHA256=4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961
 # Bump when the package changes without a new Mesa (patches, options, extra files).
-PACKAGE_REVISION=2
+PACKAGE_REVISION=3
 VERSION=$MESA_VERSION-$PACKAGE_REVISION
 PREFIX=${PREFIX:-/opt/handtop-mesa}
 WORK=${WORK:-/root/mesa-build}
 OUT=${OUT:-$WORK}
 JOBS=${JOBS:-$(nproc)}
 HERE=$(cd "$(dirname "$0")" && pwd)
+# HandTop's own Wayland extension, which patch 0003 builds into Mesa.
+PROTOCOL=$HERE/../protocols/handtop-buffers-v1.xml
 
 step() { echo; echo "=== $(date '+%H:%M:%S') $*"; }
 
@@ -70,14 +72,16 @@ if [ ! -f "$TARBALL" ]; then
 fi
 echo "$MESA_SHA256  $TARBALL" | sha256sum -c -
 # An interrupted build continues where it stopped; delete mesa-$MESA_VERSION to start over.
-# A source tree with other patches than patches/ has now (each explains itself) starts over.
-PATCHES_ID=$(cat "$HERE"/patches/*.patch | sha256sum | cut -c1-16)
+# A source tree with other patches than patches/ has now (each explains itself), or another
+# version of HandTop's protocol, starts over.
+PATCHES_ID=$(cat "$HERE"/patches/*.patch "$PROTOCOL" | sha256sum | cut -c1-16)
 if [ -d "mesa-$MESA_VERSION" ] && [ "$(cat "mesa-$MESA_VERSION/.handtop-patched" 2>/dev/null)" != "$PATCHES_ID" ]; then
     echo "patches changed: starting from a clean source tree"
     rm -rf "mesa-$MESA_VERSION"
 fi
 if [ ! -d "mesa-$MESA_VERSION" ]; then
     tar -xJf "$TARBALL"
+    cp "$PROTOCOL" "mesa-$MESA_VERSION/src/vulkan/wsi/"
     for p in "$HERE"/patches/*.patch; do
         echo "applying $(basename "$p")"
         patch -d "mesa-$MESA_VERSION" -p1 --forward --batch < "$p"

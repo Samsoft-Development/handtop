@@ -1,0 +1,164 @@
+--- a/src/gallium/drivers/zink/zink_types.h
++++ b/src/gallium/drivers/zink/zink_types.h
+@@ -681,6 +681,8 @@
+    struct zink_batch_descriptor_data dd;
+ 
+    VkDeviceSize resource_size;
++   /* upload and staging buffers among them (zink_screen::transient_flush_size) */
++   VkDeviceSize transient_size;
+ 
+    bool is_device_lost;
+    /* these flags correspond to the matching cmdbufs */
+@@ -1527,6 +1529,8 @@
+ 
+    uint64_t total_video_mem;
+    uint64_t clamp_video_mem;
++   /* flush a batch holding this much in upload and staging buffers; 0: no limit */
++   uint64_t transient_flush_size;
+    uint64_t total_mem;
+    uint64_t mapped_vram;
+ 
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -3779,6 +3779,14 @@
+ 
+    screen->total_video_mem = get_video_mem(screen);
+    screen->clamp_video_mem = screen->total_video_mem * 0.8;
++   /* A batch keeps its upload and staging buffers until it is done. Between two frames a
++    * program can upload far more than it keeps: drawing from client memory about a
++    * thousand times while loading a map, AssaultCube piled up 1.4 GB in one batch. A GPU
++    * sharing the system memory, as on phones, then takes it from everything else, and
++    * Android ends programs long before the batch reaches 80% of the heap.
++    */
++   if (screen->info.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
++      screen->transient_flush_size = MIN2(128ull * 1024 * 1024, screen->clamp_video_mem / 16);
+    if (!os_get_total_physical_memory(&screen->total_mem)) {
+       if (!screen->driver_name_is_inferred)
+          mesa_loge("ZINK: failed to get total physical memory");
+--- a/src/gallium/drivers/zink/zink_bo.c
++++ b/src/gallium/drivers/zink/zink_bo.c
+@@ -1414,10 +1414,18 @@
+    uint64_t total_mem = 0;
+    for (uint32_t i = 0; i < screen->info.mem_props.memoryHeapCount; ++i)
+       total_mem += screen->info.mem_props.memoryHeaps[i].size;
++   /* Freed buffers wait here for reuse for half a second, but only a bigger one can
++    * take a request's place: while a program uploads ever bigger buffers, an eighth of
++    * the memory (1.1 GB on a 12 GB phone) can sit here. A GPU sharing the system memory
++    * takes that from everything else.
++    */
++   uint64_t max_cache_size = total_mem / 8;
++   if (screen->info.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
++      max_cache_size = MIN2(max_cache_size, 128ull * 1024 * 1024);
+    /* Create managers. */
+    pb_cache_init(&screen->pb.bo_cache, screen->info.mem_props.memoryTypeCount,
+                  500000, 1.5f, 0,
+-                 total_mem / 8, offsetof(struct zink_bo, cache_entry), screen,
++                 max_cache_size, offsetof(struct zink_bo, cache_entry), screen,
+                  (void*)bo_destroy, (void*)bo_can_reclaim);
+ 
+    if (!pb_slabs_init(&screen->pb.bo_slabs,
+--- a/src/gallium/drivers/zink/zink_batch.c
++++ b/src/gallium/drivers/zink/zink_batch.c
+@@ -113,6 +113,7 @@
+    }
+ 
+    bs->resource_size = 0;
++   bs->transient_size = 0;
+    bs->signal_semaphore = VK_NULL_HANDLE;
+    bs->sparse_semaphore = VK_NULL_HANDLE;
+    util_dynarray_clear(&bs->wait_semaphore_stages);
+@@ -1070,7 +1071,9 @@
+ check_oom_flush(struct zink_context *ctx)
+ {
+    const VkDeviceSize resource_size = ctx->bs->resource_size;
+-   if (resource_size >= zink_screen(ctx->base.screen)->clamp_video_mem) {
++   const struct zink_screen *screen = zink_screen(ctx->base.screen);
++   if (resource_size >= screen->clamp_video_mem ||
++       (screen->transient_flush_size && ctx->bs->transient_size >= screen->transient_flush_size)) {
+        ctx->oom_flush = true;
+        ctx->oom_stall = true;
+     }
+@@ -1112,6 +1115,9 @@
+    bs->last_added_obj = res->obj;
+    if (!(res->base.b.flags & PIPE_RESOURCE_FLAG_SPARSE)) {
+       bs->resource_size += bo->base.size;
++      if (res->base.b.target == PIPE_BUFFER &&
++          (res->base.b.usage == PIPE_USAGE_STREAM || res->base.b.usage == PIPE_USAGE_STAGING))
++         bs->transient_size += bo->base.size;
+    } else {
+       /* Sparse backing pages are not directly referenced by the batch as
+        * there can be a lot of them.
+--- a/src/gallium/drivers/zink/zink_context.c
++++ b/src/gallium/drivers/zink/zink_context.c
+@@ -4191,6 +4191,31 @@
+    flush_batch(ctx, true);
+ }
+ 
++/* After a draw: a program can fill a batch with draws alone, while only a framebuffer
++ * change or a copy flushes a full one. The render pass is split only if it keeps its
++ * attachments: with the threaded context's info it may drop them at its end.
++ */
++void
++zink_flush_if_oom(struct zink_context *ctx)
++{
++   if (!ctx->oom_flush || ctx->unordered_blitting)
++      return;
++   if (ctx->in_rp) {
++      for (unsigned i = 0; i < ctx->fb_state.nr_cbufs; i++) {
++         if (ctx->fb_state.cbufs[i].texture &&
++             ctx->dynamic_fb.attachments[i].storeOp != VK_ATTACHMENT_STORE_OP_STORE)
++            return;
++      }
++      if (ctx->dynamic_fb.info.pDepthAttachment &&
++          ctx->dynamic_fb.info.pDepthAttachment->storeOp != VK_ATTACHMENT_STORE_OP_STORE)
++         return;
++      if (ctx->dynamic_fb.info.pStencilAttachment &&
++          ctx->dynamic_fb.info.pStencilAttachment->storeOp != VK_ATTACHMENT_STORE_OP_STORE)
++         return;
++   }
++   flush_batch(ctx, false);
++}
++
+ static void
+ pre_sync_transfer_barrier(struct zink_context *ctx, struct zink_resource *res, bool unsync)
+ {
+--- a/src/gallium/drivers/zink/zink_context.h
++++ b/src/gallium/drivers/zink/zink_context.h
+@@ -140,6 +140,8 @@
+ zink_update_rendering_info(struct zink_context *ctx);
+ void
+ zink_flush_queue(struct zink_context *ctx);
++void
++zink_flush_if_oom(struct zink_context *ctx);
+ bool
+ zink_update_fbfetch(struct zink_context *ctx);
+ bool
+--- a/src/gallium/drivers/zink/zink_draw.cpp
++++ b/src/gallium/drivers/zink/zink_draw.cpp
+@@ -1184,6 +1184,8 @@
+               unsigned num_draws)
+ {
+    zink_draw<HAS_MULTIDRAW, DYNAMIC_STATE, BATCH_CHANGED, false>(pctx, info, drawid_offset, indirect, draws, num_draws, NULL, 0);
++   if (unlikely(zink_context(pctx)->oom_flush))
++      zink_flush_if_oom(zink_context(pctx));
+ }
+ 
+ template <zink_multidraw HAS_MULTIDRAW, zink_dynamic_state DYNAMIC_STATE, bool BATCH_CHANGED>
+@@ -1209,6 +1211,8 @@
+    /* bound in zink_draw after zink_batch_rp() */
+    ctx->vertex_buffers_dirty = true;
+    zink_draw<HAS_MULTIDRAW, DYNAMIC_STATE, BATCH_CHANGED, false>(pctx, dinfo, 0, NULL, draws, num_draws, NULL, 0);
++   if (unlikely(ctx->oom_flush))
++      zink_flush_if_oom(ctx);
+ }
+ 
+ template <util_popcnt HAS_POPCNT>
+@@ -1291,6 +1295,8 @@
+ 
+    if (info.take_vertex_state_ownership)
+       pipe_vertex_state_reference(&vstate, NULL);
++   if (unlikely(ctx->oom_flush))
++      zink_flush_if_oom(ctx);
+ }
+ 
+ template <bool BATCH_CHANGED>

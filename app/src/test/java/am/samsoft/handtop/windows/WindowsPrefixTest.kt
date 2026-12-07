@@ -27,6 +27,46 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun registrySetsTwoGigabytesOfVideoMemory() {
+        // Games check the video memory; Wine has no Adreno in its GPU table, so it would report
+        // its placeholder card's.
+        val reg = WindowsPrefix.registry()
+        assertTrue(reg, reg.contains("[HKEY_CURRENT_USER\\Software\\Wine\\Direct3D]\r\n\"VideoMemorySize\"=\"2048\""))
+    }
+
+    @Test
+    fun noPrefixNeedsNoImport() {
+        assertFalse(WindowsPrefix.registryOutdated(rootfs))
+    }
+
+    @Test
+    fun prefixWithoutImportedCopyNeedsImport() {
+        // Prefixes set up before HandTop kept a copy (0.5.0) get the settings added since.
+        prefix()
+        assertTrue(WindowsPrefix.registryOutdated(rootfs))
+    }
+
+    @Test
+    fun importedRegistryIsCurrent() {
+        prefix()
+        WindowsPrefix.registryImported(rootfs)
+        assertFalse(WindowsPrefix.registryOutdated(rootfs))
+    }
+
+    @Test
+    fun changedSettingsNeedImport() {
+        // An update of HandTop that changes its settings imports them again.
+        prefix()
+        File(rootfs, "root/.wine/.handtop.reg").writeText("REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Drivers]\r\n")
+        assertTrue(WindowsPrefix.registryOutdated(rootfs))
+    }
+
+    private fun prefix() {
+        File(rootfs, "root/.wine").mkdirs()
+        File(rootfs, "root/.wine/system.reg").writeText("WINE REGISTRY Version 2\n")
+    }
+
+    @Test
     fun linuxRootIsHiddenFromDialogs() {
         // Z: is bit 25 of the Explorer NoDrives policy.
         val reg = WindowsPrefix.registry()

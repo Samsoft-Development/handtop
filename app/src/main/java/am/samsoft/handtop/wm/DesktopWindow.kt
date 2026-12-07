@@ -17,6 +17,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -50,7 +51,8 @@ class DesktopWindow(
     @param:DrawableRes val iconRes: Int,
 ) : LinearLayout(context), WindowHost {
 
-    enum class Mode { NORMAL, MAXIMIZED, SNAP_LEFT, SNAP_RIGHT }
+    /** FULLSCREEN: a program's own full screen (a game): no title bar or frame, over the taskbar's place too. */
+    enum class Mode { NORMAL, MAXIMIZED, SNAP_LEFT, SNAP_RIGHT, FULLSCREEN }
 
     companion object {
         const val EDGE_LEFT = 1
@@ -62,6 +64,9 @@ class DesktopWindow(
 
     var mode = Mode.NORMAL
         private set
+
+    /** The mode a FULLSCREEN window goes back to. */
+    var modeBeforeFullscreen = Mode.NORMAL
     var minimized = false
         internal set
 
@@ -176,7 +181,7 @@ class DesktopWindow(
         set(value) {
             if (field == value) return
             field = value
-            titleBar.visibility = if (value) VISIBLE else GONE
+            titleBar.visibility = if (value && mode != Mode.FULLSCREEN) VISIBLE else GONE
             area.requestLayout()
         }
 
@@ -187,7 +192,7 @@ class DesktopWindow(
         set(value) {
             field = value
             maximizeButton.visibility = if (value && !portrait) VISIBLE else GONE
-            if (!value && mode != Mode.NORMAL) setMode(Mode.NORMAL)
+            if (!value && mode != Mode.NORMAL && mode != Mode.FULLSCREEN) setMode(Mode.NORMAL)
         }
 
     /** A dialog (over a parent, or of a fixed size): it stays floating, even in portrait mode. */
@@ -231,13 +236,18 @@ class DesktopWindow(
     private fun applyStyle() {
         val theme = Themes.current
         val floating = mode == Mode.NORMAL
+        val fullscreen = mode == Mode.FULLSCREEN
+        titleBar.visibility = if (decorated && !fullscreen) VISIBLE else GONE
         background = theme.windowFrame(context, isActiveWindow, floating)
         titleBar.background = theme.titleBar(context, isActiveWindow, floating)
         val pad = if (floating) border else 0
         setPadding(pad, pad, pad, pad)
         titleView.setTextColor(if (isActiveWindow) Palette.TITLE_TEXT_ACTIVE else Palette.TITLE_TEXT_INACTIVE)
         iconView.alpha = if (isActiveWindow) 1f else 0.6f
+        // Windows stack by elevation too: a full screen window keeps it (above the others while
+        // active), but casts no shadow and has square corners (no outline).
         elevation = if (!theme.shadows) 0f else if (HelperWindows.raised(isActiveWindow, helper)) dp(18f) else dp(6f)
+        outlineProvider = if (fullscreen) null else ViewOutlineProvider.BACKGROUND
         maximizeButton.setTitleGlyph(if (mode == Mode.MAXIMIZED) R.drawable.ic_win_restore else R.drawable.ic_win_maximize)
         invalidateOutline()
     }
