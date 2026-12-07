@@ -48,6 +48,20 @@ Modern theme, right: the Classic theme.
 
 Big Buck Bunny © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
+### Older Windows games, full screen in DeX
+
+Windows games through box64 and Wine, full screen on a monitor with Samsung DeX, Galaxy S24 Ultra.
+The frame rates are the games' own counters.
+
+| | |
+|---|---|
+| ![AssaultCube](docs/screenshots/games/assaultcube.jpg) | ![Unreal Tournament](docs/screenshots/games/unreal-tournament.jpg) |
+| AssaultCube 1.3, OpenGL: about 60 FPS with 8 bots | Unreal Tournament (OldUnreal 469f), Direct3D 9: 56–70 FPS |
+| ![Quake III Arena demo](docs/screenshots/games/quake3-demo.jpg) | ![Trackmania Nations Forever](docs/screenshots/games/trackmania-nations-forever.jpg) |
+| Quake III Arena demo, OpenGL: 81–93 FPS | Trackmania Nations Forever, Direct3D 9: about 26 FPS in races |
+
+The games and their artwork belong to their owners.
+
 ## Install
 
 1. Download `handtop-0.6.0-alpha.apk` from [Releases](https://github.com/nokiastore9/handtop/releases).
