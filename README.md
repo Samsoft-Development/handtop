@@ -64,7 +64,7 @@ The games and their artwork belong to their owners.
 
 ## Install
 
-1. Download `handtop-0.6.0-alpha.apk` from [Releases](https://github.com/nokiastore9/handtop/releases).
+1. Download `handtop-0.6.0-alpha.apk` from [Releases](https://github.com/Samsoft-Development/handtop/releases).
 2. Open it on the phone. If Android asks, allow your browser or file manager to install apps.
 3. Start HandTop and tap **Linux Terminal**, choose a distribution and tap **Install**. Linux is
    downloaded (4–68 MB) and sets itself up in a few minutes.
@@ -157,7 +157,7 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
 Questions, bug reports and ideas:
 
 - Email: [samsoft627@gmail.com](mailto:samsoft627@gmail.com)
-- [GitHub issues](https://github.com/nokiastore9/handtop/issues)
+- [GitHub issues](https://github.com/Samsoft-Development/handtop/issues)
 
 ## Version history
 

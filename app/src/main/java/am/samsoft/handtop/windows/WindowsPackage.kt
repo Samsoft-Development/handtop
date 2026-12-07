@@ -16,7 +16,7 @@ object WindowsPackage {
 
     /** Wine version, box64 version, package revision. */
     const val VERSION = "11.0-0.4.4-6"
-    const val URL = "https://github.com/nokiastore9/handtop/releases/download/windows-$VERSION/handtop-windows-$VERSION-arm64.tar.xz"
+    const val URL = "https://github.com/Samsoft-Development/handtop/releases/download/windows-$VERSION/handtop-windows-$VERSION-arm64.tar.xz"
     const val SHA256 = "5ab92e74806bbd9cd97fc0515ff0b68a127654bc791f59675decce66f104ebd1"
     const val DOWNLOAD_BYTES = 85_383_068L
     /** The unpacked package (557 MB measured), for the free-space check. */

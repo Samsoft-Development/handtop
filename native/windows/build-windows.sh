@@ -108,7 +108,7 @@ cp /usr/share/common-licenses/GPL-3 "$PKG/LICENSES/libgcc-GPL-3" 2>/dev/null ||
 cp "$HERE/gcc-runtime-exception.txt" "$PKG/LICENSES/libgcc-runtime-exception"
 cat > "$PKG/LICENSES/README" <<EOF
 box64 $BOX64_VERSION (MIT, box64-LICENSE): $BOX64_URL
-  built with HandTop's additions: https://github.com/nokiastore9/handtop/tree/main/native/windows
+  built with HandTop's additions: https://github.com/Samsoft-Development/handtop/tree/main/native/windows
 Wine $WINE_VERSION (LGPL 2.1 or later, wine-LGPL-2.1): source $WINE_SOURCE
   binaries built by Kron4ek: https://github.com/Kron4ek/Wine-Builds (release $WINE_VERSION)
 lib/x86_64/libgcc_s.so.1 (GPL 3 or later with the GCC Runtime Library Exception 3.1:

@@ -60,7 +60,7 @@ class WindowsPackageTest {
     fun urlPointsAtTheVersionedRelease() {
         val v = WindowsPackage.VERSION
         assertTrue(WindowsPackage.URL.endsWith("/windows-$v/handtop-windows-$v-arm64.tar.xz"))
-        assertTrue(WindowsPackage.URL.startsWith("https://github.com/nokiastore9/handtop/releases/download/"))
+        assertTrue(WindowsPackage.URL.startsWith("https://github.com/Samsoft-Development/handtop/releases/download/"))
     }
 
     @Test

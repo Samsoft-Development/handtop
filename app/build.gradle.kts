@@ -97,7 +97,7 @@ fun bundleMesa(libc: String, packageVersion: String, packageSha256: String) =
         version.set(packageVersion)
         sha256.set(packageSha256)
         prebuiltDirectory.set(rootProject.layout.projectDirectory.dir("native/mesa/prebuilt"))
-        releaseUrl.set("https://github.com/nokiastore9/handtop/releases/download/mesa-{version}")
+        releaseUrl.set("https://github.com/Samsoft-Development/handtop/releases/download/mesa-{version}")
         outputDirectory.set(layout.buildDirectory.dir("generated/mesa-$libc/assets"))
     }
 
