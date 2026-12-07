@@ -540,20 +540,27 @@ class WaylandWindowContent(
         canvas.restore()
     }
 
-    /** Draws [surface] and its sub-surfaces, its origin at canvas pixel ([ox], [oy]). */
-    private fun drawTree(canvas: Canvas, surface: WlSurface, ox: Int, oy: Int, depth: Int = 0) {
+    /**
+     * Draws [surface] and its sub-surfaces, its origin at canvas pixel ([ox], [oy]), its own
+     * content [w] x [h] logical pixels (see [SubsurfaceSize]).
+     */
+    private fun drawTree(
+        canvas: Canvas, surface: WlSurface, ox: Int, oy: Int, depth: Int = 0,
+        w: Int = surface.width, h: Int = surface.height,
+    ) {
         if (depth > MAX_DEPTH) return
         val s = scale
         for (part in surface.drawOrder) {
             if (part === surface) {
                 val bitmap = surface.bitmap ?: continue
                 surface.contentInBitmap(src)
-                dst.set(ox, oy, ox + surface.width * s, oy + surface.height * s)
+                dst.set(ox, oy, ox + w * s, oy + h * s)
                 canvas.drawBitmap(bitmap, src, dst, if (surface.swapRedBlue) swapPaint else paint)
                 surface.contentDrawn()
             } else {
                 val sub = part.subsurface ?: continue
-                drawTree(canvas, part, ox + sub.x * s, oy + sub.y * s, depth + 1)
+                val (subW, subH) = SubsurfaceSize.drawn(sub.x, sub.y, part.width, part.height, surface.width, surface.height)
+                drawTree(canvas, part, ox + sub.x * s, oy + sub.y * s, depth + 1, subW, subH)
             }
         }
     }
