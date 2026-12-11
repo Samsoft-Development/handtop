@@ -15,3 +15,8 @@ Changes made by HandTop are marked with a comment at the top of the file:
 
 - `src/extension/ashmem_memfd/ashmem_memfd.c`: added the missing `<string.h>` include
   (implicit declarations are errors with NDK r30 clang).
+- `src/extension/sysvipc/sysvipc_sem.c`, `sysvipc_internal.h`, `sysvipc.c`: SEM_UNDO. When a
+  process ends, the semaphore operations it made with SEM_UNDO are reverted, as the kernel does
+  (SETVAL drops them, IPC_RMID discards them). Without it, Audacity failed every second start: the
+  semaphore it holds while it runs stayed taken after it closed. Test: `tests/sysvipc-sem-undo.py`,
+  run inside HandTop's Linux.

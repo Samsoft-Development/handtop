@@ -1,3 +1,4 @@
+/* Changed by HandTop: sysvipc_namespace_destructor (SEM_UNDO).  */
 #include "extension/sysvipc/sysvipc.h"
 #include "tracee/seccomp.h"
 #include "syscall/chain.h"
@@ -152,6 +153,16 @@ static int sysvipc_proc_handler(
 }
 
 /**
+ * Talloc destructor of an IPC namespace: what its semaphores and shared memory leave behind.
+ * (HandTop: the semaphore part, for SEM_UNDO.)
+ */
+static int sysvipc_namespace_destructor(struct SysVIpcNamespace *ipc_namespace)
+{
+	sysvipc_sem_namespace_destructor(ipc_namespace);
+	return sysvipc_shm_namespace_destructor(ipc_namespace);
+}
+
+/**
  * Handler for this @extension.  It is triggered each time an @event
  * occurred.  See ExtensionEvent for the meaning of @data1 and @data2.
  */
@@ -168,7 +179,7 @@ int sysvipc_callback(Extension *extension, ExtensionEvent event, intptr_t data1,
 			config->ipc_namespace->shm_use_libandroid = true;
 		}
 #endif
-		talloc_set_destructor(config->ipc_namespace, sysvipc_shm_namespace_destructor);
+		talloc_set_destructor(config->ipc_namespace, sysvipc_namespace_destructor);
 		config->process = talloc_zero(config, struct SysVIpcProcess);
 		config->process->pgid = tracee->pid;
 		extension->config = config;

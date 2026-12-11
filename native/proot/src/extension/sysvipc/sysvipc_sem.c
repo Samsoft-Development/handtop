@@ -1,3 +1,6 @@
+/* Changed by HandTop: SEM_UNDO (sysvipc_sem_*undo*, sysvipc_sem_wake_waiters and their callers).
+ * Processes that end give back what they took with SEM_UNDO, as with the kernel; Audacity relies
+ * on it to tell whether another Audacity is running.  */
 #include "sysvipc_internal.h"
 
 #include "tracee/reg.h"
@@ -11,6 +14,128 @@
 #define SYSVIPC_MAX_NSEMS 512
 #define SYSVIPC_MAX_NSOPS 512
 #define SYSVIPC_MAX_SEMVAL 0x7000
+/* Largest SEM_UNDO adjustment (SEMAEM in Linux, which equals SEMVMX).  */
+#define SYSVIPC_MAX_SEMADJ SYSVIPC_MAX_SEMVAL
+
+static int sysvipc_sem_check(struct SysVIpcConfig *config, struct SysVIpcSemaphore *semaphore, char *out_wait_type);
+
+/**
+ * Wakes the tracees whose semop on the set at @semaphore_index can complete now, except
+ * @except's (Linux's do_smart_update).
+ */
+static void sysvipc_sem_wake_waiters(struct SysVIpcNamespace *ipc_namespace, size_t semaphore_index, struct SysVIpcConfig *except)
+{
+	struct SysVIpcSemaphore *semaphore = &ipc_namespace->semaphores[semaphore_index];
+	Tracee *other_tracee;
+	struct SysVIpcConfig *other_config;
+	SYSVIPC_FOREACH_TRACEE(other_tracee, other_config, ipc_namespace) {
+		if (
+				other_config != except &&
+				other_config->wait_reason == WR_WAIT_SEMOP &&
+				other_config->waiting_object_index == semaphore_index) {
+			int other_semop_status = sysvipc_sem_check(other_config, semaphore, NULL);
+			if (other_semop_status != 1) {
+				TALLOC_FREE(other_config->semop_sops);
+				sysvipc_wake_tracee(other_tracee, other_config, other_semop_status);
+			}
+		}
+	}
+}
+
+/**
+ * Talloc destructor of a process's SEM_UNDO adjustments, run when the process ends: adds them
+ * back to the semaphores, kept within 0..SYSVIPC_MAX_SEMVAL as Linux does, and wakes the
+ * tracees this lets go on.
+ */
+static int sysvipc_sem_undo_destructor(struct SysVIpcSemUndo *undo)
+{
+	LIST_REMOVE(undo, link_semaphore);
+	LIST_REMOVE(undo, link_process);
+
+	struct SysVIpcSemaphore *semaphore = &undo->ipc_namespace->semaphores[undo->semaphore_index];
+	bool changed = false;
+	for (int i = 0; i < semaphore->nsems; i++) {
+		if (undo->adj[i] == 0) {
+			continue;
+		}
+		int new_value = (int) semaphore->sems[i] + undo->adj[i];
+		if (new_value < 0) {
+			new_value = 0;
+		} else if (new_value > SYSVIPC_MAX_SEMVAL) {
+			new_value = SYSVIPC_MAX_SEMVAL;
+		}
+		semaphore->sems[i] = new_value;
+		changed = true;
+	}
+	if (changed) {
+		sysvipc_sem_wake_waiters(undo->ipc_namespace, undo->semaphore_index, NULL);
+	}
+	return 0;
+}
+
+/** Frees @undo without applying it: its set or its namespace is gone.  */
+static void sysvipc_sem_drop_undo(struct SysVIpcSemUndo *undo)
+{
+	LIST_REMOVE(undo, link_semaphore);
+	LIST_REMOVE(undo, link_process);
+	talloc_set_destructor(undo, NULL);
+	talloc_free(undo);
+}
+
+/** Drops every SEM_UNDO adjustment held for @semaphore (when it is removed).  */
+static void sysvipc_sem_drop_undos(struct SysVIpcSemaphore *semaphore)
+{
+	while (!LIST_EMPTY(semaphore->undos)) {
+		sysvipc_sem_drop_undo(LIST_FIRST(semaphore->undos));
+	}
+}
+
+/**
+ * The SEM_UNDO adjustments that @config's process holds for the set at @semaphore_index,
+ * created (all zero) if it has none yet.  NULL if out of memory.
+ */
+static struct SysVIpcSemUndo *sysvipc_sem_get_undo(struct SysVIpcConfig *config, size_t semaphore_index)
+{
+	struct SysVIpcProcess *process = config->process;
+	struct SysVIpcSemUndo *undo;
+	LIST_FOREACH(undo, &process->sem_undos, link_process) {
+		if (undo->ipc_namespace == config->ipc_namespace && undo->semaphore_index == semaphore_index) {
+			return undo;
+		}
+	}
+
+	struct SysVIpcSemaphore *semaphore = &config->ipc_namespace->semaphores[semaphore_index];
+	undo = talloc_zero(process, struct SysVIpcSemUndo);
+	if (undo == NULL) {
+		return NULL;
+	}
+	undo->adj = talloc_zero_array(undo, int, semaphore->nsems);
+	if (undo->adj == NULL) {
+		talloc_free(undo);
+		return NULL;
+	}
+	undo->ipc_namespace = config->ipc_namespace;
+	undo->semaphore_index = semaphore_index;
+	LIST_INSERT_HEAD(semaphore->undos, undo, link_semaphore);
+	LIST_INSERT_HEAD(&process->sem_undos, undo, link_process);
+	talloc_set_destructor(undo, sysvipc_sem_undo_destructor);
+	return undo;
+}
+
+/**
+ * Drops the SEM_UNDO adjustments still pending when @ipc_namespace goes away: there is
+ * nothing left to apply them to.  Called from the namespace's talloc destructor.
+ */
+void sysvipc_sem_namespace_destructor(struct SysVIpcNamespace *ipc_namespace)
+{
+	struct SysVIpcSemaphore *semaphores = ipc_namespace->semaphores;
+	size_t num_semaphores = talloc_array_length(semaphores);
+	for (size_t i = 0; i < num_semaphores; i++) {
+		if (semaphores[i].valid) {
+			sysvipc_sem_drop_undos(&semaphores[i]);
+		}
+	}
+}
 
 int sysvipc_semget(Tracee *tracee, struct SysVIpcConfig *config) {
 	word_t semaphore_id = peek_reg(tracee, CURRENT, SYSARG_1);
@@ -59,6 +184,7 @@ int sysvipc_semget(Tracee *tracee, struct SysVIpcConfig *config) {
 		semaphore->sems = talloc_array(config->ipc_namespace, uint16_t, nsems);
 		memset(semaphore->sems, 0, nsems * sizeof(uint16_t));
 		semaphore->nsems = nsems;
+		semaphore->undos = talloc_zero(config->ipc_namespace, struct SysVIpcSemUndos);
 	} else {
 		if ((semflg & IPC_CREAT) && (semflg & IPC_EXCL)) {
 			return -EEXIST;
@@ -114,6 +240,34 @@ static int sysvipc_sem_check(struct SysVIpcConfig *config, struct SysVIpcSemapho
 			new_sems[sem_num] = new_value;
 		}
 	}
+
+	/* The operations go through: the process takes note of what it must give back, when it
+	 * ends, for those made with SEM_UNDO.  */
+	bool any_undo = false;
+	for (size_t i = 0; i < nsops; i++) {
+		if ((config->semop_sops[i].sem_flg & SYSVIPC_SEM_UNDO) && config->semop_sops[i].sem_op != 0) {
+			any_undo = true;
+		}
+	}
+	if (any_undo) {
+		struct SysVIpcSemUndo *undo = sysvipc_sem_get_undo(config, config->waiting_object_index);
+		if (undo == NULL) {
+			return -ENOMEM;
+		}
+		int new_adj[semaphore->nsems];
+		memcpy(new_adj, undo->adj, semaphore->nsems * sizeof(int));
+		for (size_t i = 0; i < nsops; i++) {
+			if (config->semop_sops[i].sem_flg & SYSVIPC_SEM_UNDO) {
+				size_t sem_num = config->semop_sops[i].sem_num;
+				new_adj[sem_num] -= config->semop_sops[i].sem_op;
+				if (new_adj[sem_num] < -SYSVIPC_MAX_SEMADJ || new_adj[sem_num] > SYSVIPC_MAX_SEMADJ) {
+					return -ERANGE;
+				}
+			}
+		}
+		memcpy(undo->adj, new_adj, semaphore->nsems * sizeof(int));
+	}
+
 	memcpy(semaphore->sems, new_sems, semaphore->nsems * sizeof(uint16_t));
 
 	return 0;
@@ -157,21 +311,7 @@ int sysvipc_semop(Tracee *tracee, struct SysVIpcConfig *config)
 	config->semop_sops = sops;
 	int this_semop_status = sysvipc_sem_check(config, semaphore, NULL);
 
-	Tracee *other_tracee;
-	struct SysVIpcConfig *other_config;
-	SYSVIPC_FOREACH_TRACEE(other_tracee, other_config, config->ipc_namespace) {
-		if (
-				other_config != config &&
-				other_config->wait_reason == WR_WAIT_SEMOP &&
-				other_config->waiting_object_index == semaphore_index) {
-			int other_semop_status = sysvipc_sem_check(other_config, semaphore, NULL);
-			if (other_semop_status != 1) {
-				TALLOC_FREE(other_config->semop_sops);
-				sysvipc_wake_tracee(other_tracee, other_config, other_semop_status);
-			}
-		}
-	}
-
+	sysvipc_sem_wake_waiters(config->ipc_namespace, semaphore_index, config);
 
 	if (this_semop_status == 1) {
 		assert(config->wait_reason == WR_WAIT_SEMOP);
@@ -211,6 +351,11 @@ int sysvipc_semctl(Tracee *tracee, struct SysVIpcConfig *config) {
 		if (cmdarg > SYSVIPC_MAX_SEMVAL) return -ERANGE;
 		if (semnum < 0 || semnum >= semaphore->nsems) return -EINVAL;
 		semaphore->sems[semnum] = cmdarg;
+		/* As in Linux, a value set by hand drops what processes would give back.  */
+		struct SysVIpcSemUndo *undo;
+		LIST_FOREACH(undo, semaphore->undos, link_semaphore) {
+			undo->adj[semnum] = 0;
+		}
 		return 0;
 	}
 	case SYSVIPC_GETALL:
@@ -232,6 +377,8 @@ int sysvipc_semctl(Tracee *tracee, struct SysVIpcConfig *config) {
 			}
 		}
 
+		sysvipc_sem_drop_undos(semaphore);
+		TALLOC_FREE(semaphore->undos);
 		semaphore->valid = false;
 		semaphore->generation++;
 		TALLOC_FREE(semaphore->sems);
