@@ -20,3 +20,8 @@ Changes made by HandTop are marked with a comment at the top of the file:
   (SETVAL drops them, IPC_RMID discards them). Without it, Audacity failed every second start: the
   semaphore it holds while it runs stayed taken after it closed. Test: `tests/sysvipc-sem-undo.py`,
   run inside HandTop's Linux.
+- `src/extension/proc_maps/proc_maps.c` (new; registered in `extension.h`, `GNUmakefile` and
+  `cli/cli.c`, always on unless `PROOT_NO_PROC_MAPS` is set): `/proc/<PID>/maps` shows guest
+  paths. The kernel names mapped files by their host path inside the rootfs; VLC computes its
+  plugin directory from it and started without plugins. Opening the file opens a copy written at
+  that moment, as the mountinfo extension does. Test: `tests/proc-maps.py`.

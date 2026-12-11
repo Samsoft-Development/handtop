@@ -1,3 +1,4 @@
+/* Changed by HandTop: the proc_maps extension is always on.  */
 /* -*- c-set-style: "K&R"; c-basic-offset: 8 -*-
  *
  * This file is part of PRoot.
@@ -480,6 +481,10 @@ int main(int argc, char *const argv[])
 
 	if (NULL == getenv("PROOT_NO_MOUNTINFO"))
 		initialize_extension(tracee, mountinfo_callback, NULL);
+
+	/* HandTop: /proc/<PID>/maps with guest paths (see extension/proc_maps).  */
+	if (NULL == getenv("PROOT_NO_PROC_MAPS"))
+		initialize_extension(tracee, proc_maps_callback, NULL);
 
 	/* Start the first tracee.  */
 	pid = getpid();

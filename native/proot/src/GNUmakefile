@@ -1,3 +1,4 @@
+# Changed by HandTop: extension/proc_maps.
 # If you want to build outside of the source tree, use the -f option:
 #     make -f ${SOMEWHERE}/proot/src/GNUmakefile
 
@@ -82,6 +83,7 @@ OBJECTS += \
 	extension/fake_id0/fake_id0.o \
 	extension/hidden_files/hidden_files.o \
 	extension/mountinfo/mountinfo.o \
+	extension/proc_maps/proc_maps.o \
 	extension/port_switch/port_switch.o \
 	extension/sysvipc/sysvipc.o \
 	extension/sysvipc/sysvipc_msg.o \
