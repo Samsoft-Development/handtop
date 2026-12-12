@@ -101,8 +101,8 @@ fun bundleMesa(libc: String, packageVersion: String, packageSha256: String) =
         outputDirectory.set(layout.buildDirectory.dir("generated/mesa-$libc/assets"))
     }
 
-val bundleMesaGlibc = bundleMesa("glibc", "26.3.1-3", "a753c7f98506c3c837df7070518b588045c49f53af42347ae0ac7e06abb34144")
-val bundleMesaMusl = bundleMesa("musl", "26.3.1-3", "c1a4e2d197092da2571f139b8f0fe183e09d766b114fcf7d38e5e40d39be598d")
+val bundleMesaGlibc = bundleMesa("glibc", "26.3.1-4", "964534286d3cff1a7a5c7889e811fdc2f33873e1743bc28029bcd7c7075b3cde")
+val bundleMesaMusl = bundleMesa("musl", "26.3.1-4", "4482f1055a7f548147d9744bbc08d1f8f25514b9091ce5c2b17ae86d5ab6b729")
 
 androidComponents {
     onVariants { variant ->

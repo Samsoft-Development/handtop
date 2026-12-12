@@ -1,3 +1,4 @@
+/* Changed by HandTop: proc_maps_callback.  */
 /* -*- c-set-style: "K&R"; c-basic-offset: 8 -*-
  *
  * This file is part of PRoot.
@@ -252,5 +253,7 @@ extern int fix_symlink_size_callback(Extension *extension, ExtensionEvent event,
 extern int ashmem_memfd_callback(Extension *extension, ExtensionEvent event, intptr_t d1, intptr_t d2);
 #endif /* defined(__ANDROID__) || defined(__BIONIC__) */
 extern int mountinfo_callback(Extension *extension, ExtensionEvent event, intptr_t d1, intptr_t d2);
+/* HandTop: /proc/<PID>/maps with guest paths.  */
+extern int proc_maps_callback(Extension *extension, ExtensionEvent event, intptr_t d1, intptr_t d2);
 
 #endif /* EXTENSION_H */

@@ -245,6 +245,7 @@ object LinuxEnv {
         ensureProfile(rootfsDir)
         LinuxOpen.install(rootfsDir)
         LinuxTheme.install(context, rootfsDir)
+        RootChecks.install(rootfsDir, distro)
         GpuDrivers.register(context)
 
         val storage = if (hasStorageAccess(context)) {

@@ -19,7 +19,7 @@ set -eu
 MESA_VERSION=26.3.1
 MESA_SHA256=4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961
 # Bump when the package changes without a new Mesa (patches, options, extra files).
-PACKAGE_REVISION=3
+PACKAGE_REVISION=4
 VERSION=$MESA_VERSION-$PACKAGE_REVISION
 PREFIX=${PREFIX:-/opt/handtop-mesa}
 WORK=${WORK:-/root/mesa-build}
@@ -102,6 +102,8 @@ rm -f subprojects/libarchive.wrap subprojects/libxml2.wrap
 step "configure"
 # The libraries find each other through their run path, not LD_LIBRARY_PATH: programs load
 # them by absolute path (glvnd, the Vulkan loader), and Debian's Mesa stays usable next to them.
+# GLES 1 too: eglChooseConfig's default EGL_RENDERABLE_TYPE is EGL_OPENGL_ES_BIT, so without it
+# a program that does not name a renderable type (GTK 4 on Wayland) finds no EGL config at all.
 set -- \
     -Dprefix="$PREFIX" -Dlibdir=lib -Dbuildtype=release -Db_ndebug=true \
     -Dc_link_args="-Wl,-rpath,$PREFIX/lib" -Dcpp_link_args="-Wl,-rpath,$PREFIX/lib" \
@@ -109,7 +111,7 @@ set -- \
     -Dgallium-drivers=zink \
     -Dvulkan-drivers=freedreno \
     -Dfreedreno-kmds=kgsl \
-    -Dglx=dri -Degl=enabled -Dgles1=disabled -Dgles2=enabled -Dglvnd=$GLVND \
+    -Dglx=dri -Degl=enabled -Dgles1=enabled -Dgles2=enabled -Dglvnd=$GLVND \
     -Dllvm=disabled -Dvideo-codecs= -Dvulkan-layers= -Dtools= \
     -Dlibunwind=disabled -Dvalgrind=disabled -Dlmsensors=disabled
 if [ -f build/build.ninja ]; then

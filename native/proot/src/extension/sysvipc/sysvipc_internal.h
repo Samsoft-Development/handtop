@@ -1,3 +1,4 @@
+/* Changed by HandTop: SEM_UNDO (struct SysVIpcSemUndo and the lists that hold it).  */
 #ifndef SYSVIPC_INTERNAL_H
 #define SYSVIPC_INTERNAL_H
 
@@ -33,12 +34,35 @@ struct SysVIpcMsgQueue {
  * Semaphores *
  *************/
 
+/**
+ * SEM_UNDO adjustments that one process holds for one semaphore set (Linux's semadj): what is
+ * added back to each semaphore of the set when the process ends.  Child of the process
+ * structure, so freed with it; its destructor applies the adjustments.  (HandTop)
+ */
+struct SysVIpcSemUndo {
+	/* Namespace of the set.  Not tracked by talloc, like SysVIpcSharedMemMap's: the
+	 * namespace destructor drops every adjustment that is still pending.  */
+	struct SysVIpcNamespace *ipc_namespace;
+	size_t semaphore_index;
+
+	/* One per semaphore of the set, talloc child of this structure.  */
+	int *adj;
+
+	LIST_ENTRY(SysVIpcSemUndo) link_semaphore;
+	LIST_ENTRY(SysVIpcSemUndo) link_process;
+};
+LIST_HEAD(SysVIpcSemUndos, SysVIpcSemUndo);
+
 struct SysVIpcSemaphore {
 	int32_t key;
 	int16_t generation;
 	bool valid;
 	uint16_t *sems;
 	int nsems;
+
+	/* SEM_UNDO adjustments that processes hold for this set (allocated apart, as the
+	 * semaphores array moves when it grows).  (HandTop)  */
+	struct SysVIpcSemUndos *undos;
 };
 
 /*****************
@@ -142,6 +166,9 @@ enum SysVIpcChainState {
 struct SysVIpcProcess {
 	int pgid;
 	struct SysVIpcSharedMemMaps mapped_shms;
+
+	/* SEM_UNDO adjustments, applied when the process (its last thread) ends.  (HandTop)  */
+	struct SysVIpcSemUndos sem_undos;
 };
 
 /** Per-tracee (thread) structure with state of this extension */
@@ -257,6 +284,7 @@ int sysvipc_semget(Tracee *tracee, struct SysVIpcConfig *config);
 int sysvipc_semop(Tracee *tracee, struct SysVIpcConfig *config);
 void sysvipc_semop_timedout(Tracee *tracee, struct SysVIpcConfig *config);
 int sysvipc_semctl(Tracee *tracee, struct SysVIpcConfig *config);
+void sysvipc_sem_namespace_destructor(struct SysVIpcNamespace *ipc_namespace);
 
 int sysvipc_shmget(Tracee *tracee, struct SysVIpcConfig *config);
 int sysvipc_shmat(Tracee *tracee, struct SysVIpcConfig *config);

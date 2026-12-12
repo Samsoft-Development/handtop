@@ -192,7 +192,7 @@ HANDTOP_WSI_DEBUG=1 prints one line per swapchain to stderr, and why HandTop's b
     return VK_SUCCESS;
  }
  
-+/* HandTop, a desktop for Android (https://github.com/nokiastore9/handtop),
++/* HandTop, a desktop for Android (https://github.com/Samsoft-Development/handtop),
 + * shows a window's frames with Android's compositor, which only takes buffers
 + * that Android allocated. Its handtop_buffers_v1 extension hands such buffers
 + * to the client as dma-bufs: the application renders straight into them and
