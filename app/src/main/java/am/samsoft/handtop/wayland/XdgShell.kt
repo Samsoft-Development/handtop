@@ -179,6 +179,10 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
 
     override var wantsFullscreen = false
         private set
+    override var wantsMaximized = false
+        private set
+    /** `set_fullscreen` is decided at the next commit, from the window's geometry then. */
+    private val fullscreenRequest = FullscreenRequest.Pending()
 
     override fun dispatch(opcode: Int, r: MessageReader) {
         when (opcode) {
@@ -193,8 +197,8 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             8 -> { minWidth = r.int(); minHeight = r.int() }
             9 -> view?.setMaximized(true)
             10 -> view?.setMaximized(false)
-            11 -> { r.obj(); fullscreenWanted(true) } // set_fullscreen(output): HandTop has one
-            12 -> fullscreenWanted(false)
+            11 -> { r.obj(); fullscreenRequest.request() } // set_fullscreen(output): HandTop has one
+            12 -> unsetFullscreen()
             13 -> view?.minimize()
             else -> super.dispatch(opcode, r)
         }
@@ -207,6 +211,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             sendConfigure()
             return
         }
+        decideFullscreen()
         if (!mapped && configured && xdg.surface.bitmap != null) {
             mapped = true
             xdg.surface.enterOutputs()
@@ -236,9 +241,28 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         }
     }
 
-    private fun fullscreenWanted(wanted: Boolean) {
-        wantsFullscreen = wanted
-        view?.setFullscreen(wanted)
+    /** A pending `set_fullscreen`, decided by [FullscreenRequest] in pixels against the output. */
+    private fun decideFullscreen() {
+        val g = xdg.visibleGeometry()
+        val server = client.server
+        when (fullscreenRequest.decide(g.width() * pixelScale, g.height() * pixelScale, server.outputWidth, server.outputHeight)) {
+            FullscreenRequest.Outcome.FULLSCREEN -> {
+                wantsFullscreen = true
+                view?.setFullscreen(true)
+            }
+            FullscreenRequest.Outcome.MAXIMIZE -> {
+                wantsMaximized = true
+                view?.setMaximized(true)
+            }
+            FullscreenRequest.Outcome.WAIT, null -> {}
+        }
+    }
+
+    private fun unsetFullscreen() {
+        fullscreenRequest.cancel()
+        wantsFullscreen = false
+        wantsMaximized = false
+        view?.setFullscreen(false)
     }
 
     override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean) {

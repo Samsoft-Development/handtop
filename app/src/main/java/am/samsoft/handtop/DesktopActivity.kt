@@ -776,6 +776,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         area.addWindow(window, g.width() * s, g.height() * s, parent, caret)
         // Asked for before the window showed (a game started full screen).
         if (toplevel.wantsFullscreen) area.setFullscreen(window, true)
+        // A framed window as big as the screen (Office): maximized, by the window's own rules.
+        else if (toplevel.wantsMaximized) control.setMaximized(true)
     }
 
     /** The caret shown in [window], in the desktop's pixels; null if it shows none. */

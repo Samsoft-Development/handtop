@@ -30,6 +30,9 @@ interface Toplevel {
     /** The program asked for full screen (it may ask before its window shows). */
     val wantsFullscreen: Boolean get() = false
 
+    /** A full-screen request that turned out to be a framed window as big as the screen ([FullscreenRequest]). */
+    val wantsMaximized: Boolean get() = false
+
     /** Window shown on the desktop; set by the host when it maps the toplevel. */
     var view: ToplevelView?
 
