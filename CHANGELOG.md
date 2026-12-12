@@ -3,6 +3,19 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## 0.6.1 — 2026-12-12 · alpha
+
+### Fixes
+
+- **Audacity** starts again after it has been closed once. Before, every later start said
+  "unrecoverable error during startup" until its settings were deleted.
+- **VLC** runs. HandTop switches off its refusal to run as root (on every distribution; on
+  Debian and Ubuntu right after VLC is installed or updated), and VLC finds its modules again:
+  programs that read `/proc/self/maps` now see paths inside Linux.
+- **GTK 4 programs that draw with OpenGL** on Wayland (Celluloid, gtk4-demo) open instead of
+  saying "No EGL configuration available". The GPU drivers (Mesa 26.3.1, revision 4) update
+  themselves at the next Linux session.
+
 ## 0.6.0 — 2026-12-07 · alpha
 
 ### Changes

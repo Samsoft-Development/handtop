@@ -21,8 +21,8 @@ android {
         applicationId = "am.samsoft.handtop"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 9
-        versionName = "0.6.0"
+        versionCode = 10
+        versionName = "0.6.1"
         ndk {
             abiFilters += "arm64-v8a"
         }

@@ -6,7 +6,7 @@
 No root required. For phones, tablets and external screens, with or without Samsung DeX.
 
 > [!WARNING]
-> **Early version — 0.6.0 alpha.** HandTop is young and changes fast, so expect rough edges,
+> **Early version — 0.6.1 alpha.** HandTop is young and changes fast, so expect rough edges,
 > bugs and things that will be reworked. So far it has been tested on one phone, a Samsung Galaxy
 > S24 Ultra (Snapdragon 8 Gen 3). Ideas and bug reports are welcome, see [Support](#support).
 
@@ -64,12 +64,12 @@ The games and their artwork belong to their owners.
 
 ## Install
 
-1. Download `handtop-0.6.0-alpha.apk` from [Releases](https://github.com/Samsoft-Development/handtop/releases).
+1. Download `handtop-0.6.1-alpha.apk` from [Releases](https://github.com/Samsoft-Development/handtop/releases).
 2. Open it on the phone. If Android asks, allow your browser or file manager to install apps.
 3. Start HandTop and tap **Linux Terminal**, choose a distribution and tap **Install**. Linux is
    downloaded (4–68 MB) and sets itself up in a few minutes.
 
-Coming from 0.5.0? 0.6.0 installs over it and keeps Linux, Windows programs and settings.
+Coming from 0.5.0 or 0.6.0? 0.6.1 installs over it and keeps Linux, Windows programs and settings.
 Coming from 0.4.1 or older? HandTop has had a new package name since 0.5.0, so it installs next
 to the old HandTop instead of over it: set up Linux in the new one, then remove the old one (see
 the [changelog](CHANGELOG.md)).
