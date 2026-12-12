@@ -32,7 +32,7 @@ LIBGCC_URL=http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16-cross/libgcc-s1-a
 LIBGCC_SHA256=081d2dcdd0ec5265b0f073ce3333ce8724519feab7fb76434b9a41c5d0fba5ec
 LIBGCC_SOURCE=https://launchpad.net/ubuntu/+source/gcc-16-cross/9ubuntu1
 # Bump when the package changes without a new box64 or Wine (scripts, fixes).
-PACKAGE_REVISION=6
+PACKAGE_REVISION=7
 VERSION=$WINE_VERSION-$BOX64_VERSION-$PACKAGE_REVISION
 GLIBC_MAX=2.41
 
@@ -89,7 +89,7 @@ echo "newest glibc symbol: $needed (allowed: $GLIBC_MAX)"
 
 step "package"
 rm -rf "$STAGE"
-mkdir -p "$PKG/bin" "$PKG/wine" "$PKG/lib/x86_64" "$PKG/LICENSES"
+mkdir -p "$PKG/bin" "$PKG/etc" "$PKG/wine" "$PKG/lib/x86_64" "$PKG/LICENSES"
 strip -o "$PKG/bin/box64" "$BOX64"
 tar -xJf "$WORK/wine-$WINE_VERSION-amd64-wow64.tar.xz" -C "$PKG/wine" --strip-components=1
 # Headers and import libraries are for building Windows programs, not for running them.
@@ -100,6 +100,7 @@ bsdtar -xOf "$LIBGCC_DEB_FILE" 'data.tar.*' | bsdtar -xOf - ./usr/x86_64-linux-g
 [ -s "$PKG/lib/x86_64/libgcc_s.so.1" ] || { echo "no libgcc_s.so.1 in $LIBGCC_DEB_FILE" >&2; exit 1; }
 cp "$HERE/bin/wine" "$HERE/bin/wineserver" "$HERE/bin/handtop-windows" "$PKG/bin/"
 chmod 755 "$PKG/bin/"*
+cp "$HERE/box64rc" "$PKG/etc/box64rc"
 cp "$WORK/box64-$BOX64_VERSION/LICENSE" "$PKG/LICENSES/box64-LICENSE"
 cp /usr/share/common-licenses/LGPL-2.1 "$PKG/LICENSES/wine-LGPL-2.1" 2>/dev/null ||
     curl -fL --retry 3 -o "$PKG/LICENSES/wine-LGPL-2.1" https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
