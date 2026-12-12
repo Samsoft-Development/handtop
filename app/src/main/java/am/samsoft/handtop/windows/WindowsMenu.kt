@@ -196,13 +196,22 @@ object WindowsMenu {
     }
 
     /**
-     * Where an entry's icon comes from (a Windows path), as in Windows: the shortcut's own icon
-     * when it is an .ico file or a program, else the program it starts; null for neither (icons
-     * inside a .dll need an index HandTop does not read).
+     * Where an entry's icon can come from (Windows paths), in order, as in Windows: the
+     * shortcut's own icon when it is an .ico file or a program, then the program it starts.
+     * Icons inside a .dll need an index HandTop does not read, so they are left out.
      */
-    fun iconSource(s: Shortcut): String? =
-        s.icon?.takeIf { it.endsWith(".ico", ignoreCase = true) || it.endsWith(".exe", ignoreCase = true) }
-            ?: s.target.takeIf { it.endsWith(".exe", ignoreCase = true) }
+    fun iconSources(s: Shortcut): List<String> = listOfNotNull(
+        s.icon?.takeIf { it.endsWith(".ico", ignoreCase = true) || it.endsWith(".exe", ignoreCase = true) },
+        s.target.takeIf { it.endsWith(".exe", ignoreCase = true) },
+    ).distinctBy { it.lowercase() }
+
+    /**
+     * The first of [iconSources] that is on disk, or null. Office's shortcuts point into
+     * `C:\windows\Installer\{product}`, which Wine's installer leaves empty: the program's own
+     * icon is used then.
+     */
+    fun iconOnDisk(rootfs: File, s: Shortcut): String? =
+        iconSources(s).firstOrNull { WindowsPrefix.linuxPath(rootfs, it) != null }
 
     /**
      * The program's icon as a PNG inside Linux (made once), or null if it has none: an .ico
@@ -218,7 +227,7 @@ object WindowsMenu {
         png.parentFile?.mkdirs()
         val none = File(png.parentFile, "$name.none")
         if (none.isFile) return null
-        val source = iconSource(s) ?: return null
+        val source = iconOnDisk(rootfs, s) ?: return null
         val file = WindowsPrefix.linuxPath(rootfs, source) ?: return null
         if (source.endsWith(".ico", ignoreCase = true)) return if (savePng(File(rootfs, file.removePrefix("/")), png)) path else null
         val ico = File(png.parentFile, "$name.ico")

@@ -48,16 +48,56 @@ class WindowsMenuTest {
     fun iconComesFromTheShortcutsOwnIconFirst() {
         // As in Windows: the shortcut's icon (an .ico or a program), else the program it starts.
         val bat = WindowsMenu.Shortcut("AC", "/ac.lnk", "C:\\AC\\assaultcube.bat", "C:\\AC\\favicon.ico")
-        assertEquals("C:\\AC\\favicon.ico", WindowsMenu.iconSource(bat))
+        assertEquals(listOf("C:\\AC\\favicon.ico"), WindowsMenu.iconSources(bat))
         val exe = WindowsMenu.Shortcut("7-Zip", "/7z.lnk", "C:\\7-Zip\\7zFM.exe")
-        assertEquals("C:\\7-Zip\\7zFM.exe", WindowsMenu.iconSource(exe))
+        assertEquals(listOf("C:\\7-Zip\\7zFM.exe"), WindowsMenu.iconSources(exe))
         val otherExe = WindowsMenu.Shortcut("Game", "/game.lnk", "C:\\Game\\start.cmd", "C:\\Game\\game.exe")
-        assertEquals("C:\\Game\\game.exe", WindowsMenu.iconSource(otherExe))
+        assertEquals(listOf("C:\\Game\\game.exe"), WindowsMenu.iconSources(otherExe))
         // Icons inside a .dll need an index HandTop does not read: the program's own icon then.
         val dll = WindowsMenu.Shortcut("Tool", "/tool.lnk", "C:\\Tool\\tool.exe", "C:\\windows\\system32\\shell32.dll")
-        assertEquals("C:\\Tool\\tool.exe", WindowsMenu.iconSource(dll))
+        assertEquals(listOf("C:\\Tool\\tool.exe"), WindowsMenu.iconSources(dll))
         val plain = WindowsMenu.Shortcut("Script", "/run.lnk", "C:\\Script\\run.cmd")
-        assertEquals(null, WindowsMenu.iconSource(plain))
+        assertEquals(emptyList<String>(), WindowsMenu.iconSources(plain))
+        // Both, in order; the program again only once.
+        val both = WindowsMenu.Shortcut("Excel", "/x.lnk", "C:\\Office\\EXCEL.EXE", "C:\\Installer\\xlicons.exe")
+        assertEquals(listOf("C:\\Installer\\xlicons.exe", "C:\\Office\\EXCEL.EXE"), WindowsMenu.iconSources(both))
+        val same = WindowsMenu.Shortcut("Excel", "/x.lnk", "C:\\Office\\EXCEL.EXE", "C:\\Office\\EXCEL.EXE")
+        assertEquals(listOf("C:\\Office\\EXCEL.EXE"), WindowsMenu.iconSources(same))
+    }
+
+    private val excelLnk = WindowsMenu.Shortcut(
+        "Microsoft Excel 2010", "/excel.lnk",
+        "C:\\Program Files (x86)\\Microsoft Office\\Office14\\EXCEL.EXE",
+        "C:\\windows\\Installer\\{90140000-0011-0000-0000-0000000FF1CE}\\xlicons.exe",
+    )
+    private val installerDir get() = File(rootfs, "root/.wine/drive_c/windows/Installer/{90140000-0011-0000-0000-0000000FF1CE}")
+    private val excelExe get() = File(rootfs, "root/.wine/drive_c/Program Files (x86)/Microsoft Office/Office14/EXCEL.EXE")
+
+    private fun file(f: File) {
+        f.parentFile.mkdirs()
+        f.writeBytes(byteArrayOf(0x4D, 0x5A))
+    }
+
+    @Test
+    fun officeIconFallsBackToProgram() {
+        // Office's shortcuts take their icon from C:\windows\Installer\{product}, which Wine's
+        // installer leaves empty; the program itself has the icon.
+        installerDir.mkdirs()
+        file(excelExe)
+        assertEquals(excelLnk.target, WindowsMenu.iconOnDisk(rootfs, excelLnk))
+    }
+
+    @Test
+    fun shortcutIconWinsWhenPresent() {
+        file(File(installerDir, "xlicons.exe"))
+        file(excelExe)
+        assertEquals(excelLnk.icon, WindowsMenu.iconOnDisk(rootfs, excelLnk))
+    }
+
+    @Test
+    fun noIconOnDisk() {
+        installerDir.mkdirs()
+        assertEquals(null, WindowsMenu.iconOnDisk(rootfs, excelLnk))
     }
 
     @Test
