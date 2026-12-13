@@ -7,11 +7,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -19,7 +21,9 @@ import android.net.NetworkRequest
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
@@ -45,12 +49,13 @@ import am.samsoft.handtop.ui.dp
 import am.samsoft.handtop.ui.dpi
 import am.samsoft.handtop.ui.roundedRect
 import am.samsoft.handtop.ui.selectableBackground
+import java.io.File
 import java.util.Locale
 
 /**
  * Right part of the taskbar: what Android's status bar would show, since HandTop runs in
  * exclusive full screen — VPN, hotspot, Wi-Fi / Ethernet, mobile signal, airplane mode,
- * battery, time and date. Tapping a group opens the matching Android settings, the clock a calendar.
+ * the processor and battery temperatures, battery, time and date. Tapping a group opens the matching Android settings, the clock a calendar.
  * Needs no runtime permissions (ACCESS_NETWORK_STATE is a normal one).
  */
 @SuppressLint("ViewConstructor")
@@ -70,6 +75,8 @@ class StatusArea(context: Context) : LinearLayout(context) {
     private val dataType = label("", 10f).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) }
     private val batteryIcon = BatteryIcon(context)
     private val batteryText = label("", 13f)
+    private val cpuText = label("", 13f)
+    private val battText = label("", 13f)
     /** The date under the time (hidden in portrait mode). */
     private var dateLine: View? = null
 
@@ -86,8 +93,12 @@ class StatusArea(context: Context) : LinearLayout(context) {
             batteryText.visibility = shown
             notifyIcons.visibility = shown
             dateLine?.visibility = shown
+            refreshTemps()
+            updateTempPolling()
         }
     private val networkGroup: LinearLayout
+    private val cpuGroup: LinearLayout
+    private val battGroup: LinearLayout
     private val batteryGroup: LinearLayout
 
     // Notifications: icons of the latest ones, a bell with the count; opens the center.
@@ -106,6 +117,31 @@ class StatusArea(context: Context) : LinearLayout(context) {
     private var dataLabel = ""
     private var telephonyCallback: Any? = null
     private var registered = false
+
+    // Temperatures (Settings → Desktop may turn them off). The processor's is read from the
+    // kernel's thermal zones on a thread of its own every 2 s while the taskbar is on screen;
+    // its colour follows Android's thermal status (Android 10+); the battery's comes with the
+    // battery broadcast.
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val prefs = context.getSharedPreferences(SettingsContent.PREFS, Context.MODE_PRIVATE)
+    private var tempsOn = TaskbarTemperatures.enabled(context)
+    private var cpuDegrees: Int? = null
+    private var cpuHeat = Heat.NORMAL
+    private var battCelsius: Double? = null
+    private var attached = false
+    private var tempThread: HandlerThread? = null
+    private var thermalListener: Any? = null
+    private val zones = ThermalZones()
+    /** The processor zones' `temp` files, found once (on the temperature thread). */
+    @Volatile private var cpuFiles: List<File>? = null
+    /** Held here: SharedPreferences keeps its listeners only weakly. */
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == TaskbarTemperatures.KEY) {
+            tempsOn = TaskbarTemperatures.enabled(context)
+            refreshTemps()
+            updateTempPolling()
+        }
+    }
 
     init {
         orientation = HORIZONTAL
@@ -138,6 +174,19 @@ class StatusArea(context: Context) : LinearLayout(context) {
         networkGroup.addView(dataType, iconParams(WRAP_CONTENT).apply { marginEnd = 0 })
         networkGroup.addView(cell, iconParams(dpi(18)))
         addView(networkGroup, LayoutParams(WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+
+        // Two groups, each with its own tooltip: a tooltip on a label inside one group would
+        // take the label's taps away from the group.
+        cpuGroup = group(R.string.status_cpu_temp_tip) { openSettings(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
+        cpuGroup.setPadding(dpi(8), 0, dpi(2), 0)
+        cpuGroup.addView(cpuText, iconParams(WRAP_CONTENT))
+        cpuGroup.visibility = GONE
+        addView(cpuGroup, LayoutParams(WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        battGroup = group(R.string.status_batt_temp_tip) { openSettings(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
+        battGroup.setPadding(dpi(2), 0, dpi(8), 0)
+        battGroup.addView(battText, iconParams(WRAP_CONTENT))
+        battGroup.visibility = GONE
+        addView(battGroup, LayoutParams(WRAP_CONTENT, LayoutParams.MATCH_PARENT))
 
         batteryGroup = group(R.string.status_battery_settings) { openSettings(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
         batteryGroup.addView(batteryIcon, iconParams(dpi(26)))
@@ -179,6 +228,87 @@ class StatusArea(context: Context) : LinearLayout(context) {
         refreshNotifications()
         main.post(poll)
         refreshNetwork()
+        attached = true
+        tempsOn = TaskbarTemperatures.enabled(context)
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listenThermalStatus()
+        refreshTemps()
+        updateTempPolling()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateTempPolling()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun listenThermalStatus() {
+        val pm = power ?: return
+        if (thermalListener != null) return
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            cpuHeat = Temperatures.cpuHeat(status)
+            refreshTemps()
+        }
+        try {
+            cpuHeat = Temperatures.cpuHeat(pm.currentThermalStatus)
+            pm.addThermalStatusListener(context.mainExecutor, listener)
+            thermalListener = listener
+        } catch (_: RuntimeException) {
+            // No thermal service on this build: the processor's value keeps its usual colour.
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun stopThermalStatus() {
+        (thermalListener as? PowerManager.OnThermalStatusChangedListener)?.let {
+            try { power?.removeThermalStatusListener(it) } catch (_: RuntimeException) {}
+        }
+        thermalListener = null
+    }
+
+    /** Reads the processor's temperature only while it can be seen. */
+    private fun updateTempPolling() {
+        val want = attached && windowVisibility == VISIBLE && tempsOn && !compact
+        if (want == (tempThread != null)) return
+        if (!want) {
+            tempThread?.quit()
+            tempThread = null
+            return
+        }
+        val thread = HandlerThread("taskbar-temperatures").apply { start() }
+        tempThread = thread
+        val handler = Handler(thread.looper)
+        handler.post(object : Runnable {
+            override fun run() {
+                val files = cpuFiles ?: zones.cpuTempFiles().also { cpuFiles = it }
+                val value = zones.hottestCpu(files)
+                main.post {
+                    cpuDegrees = value
+                    refreshTemps()
+                }
+                // No processor zone to read (closed, or none named so): nothing more to do.
+                if (files.isNotEmpty()) handler.postDelayed(this, TEMP_POLL_MS)
+            }
+        })
+    }
+
+    private fun refreshTemps() {
+        val shown = tempsOn && !compact
+        val cpu = cpuDegrees
+        if (cpu != null) setTemp(cpuText, context.getString(R.string.status_cpu_temp, cpu), cpuHeat)
+        cpuGroup.visibility = visibleIf(shown && cpu != null)
+        val batt = battCelsius
+        if (batt != null) {
+            setTemp(battText, context.getString(R.string.status_batt_temp, Temperatures.degrees(batt)), Temperatures.batteryHeat(batt))
+        }
+        battGroup.visibility = visibleIf(shown && batt != null)
+    }
+
+    /** A hot value is coloured and bold, so it reads on every theme's bar. */
+    private fun setTemp(label: TextView, text: String, heat: Heat) {
+        label.text = text
+        label.setTextColor(Palette.heatColor(heat))
+        label.typeface = if (heat == Heat.NORMAL) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -217,6 +347,10 @@ class StatusArea(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        attached = false
+        updateTempPolling()
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) stopThermalStatus()
         main.removeCallbacks(poll)
         Notifications.removeListener(notificationsListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -320,8 +454,12 @@ class StatusArea(context: Context) : LinearLayout(context) {
         val present = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)
         if (level < 0 || scale <= 0 || !present) {
             batteryGroup.visibility = GONE // e.g. a desktop-like device without a battery
+            battCelsius = null
+            refreshTemps()
             return
         }
+        battCelsius = Temperatures.batteryCelsius(intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE))
+        refreshTemps()
         val percent = level * 100 / scale
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
@@ -464,6 +602,7 @@ class StatusArea(context: Context) : LinearLayout(context) {
 
     private companion object {
         const val POLL_MS = 10_000L
+        const val TEMP_POLL_MS = 2_000L
         const val MAX_NOTIFY_ICONS = 3
     }
 }

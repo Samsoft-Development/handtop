@@ -26,6 +26,8 @@
     <string name="status_battery">Батарея %1$d%%</string>
     <string name="status_battery_charging">Батарея %1$d%%, заряжается</string>
     <string name="status_battery_settings">Батарея</string>
+    <string name="status_cpu_temp_tip">Температура процессора (самое горячее ядро)</string>
+    <string name="status_batt_temp_tip">Температура батареи</string>
     <string name="status_calendar">Календарь</string>
     <string name="status_notifications">Уведомления: %1$d</string>
     <string name="notifications_title">Уведомления</string>
@@ -183,6 +185,11 @@
     <string name="settings_linux_keys_check">Клавиши над клавиатурой</string>
     <string name="settings_linux_keys_on">Включены</string>
     <string name="settings_linux_keys_off">Выключены</string>
+    <string name="settings_temps_title">Температуры на панели задач</string>
+    <string name="settings_temps_text">Самое горячее ядро процессора и батарея, в °C, рядом со значком батареи. Становятся оранжевыми, когда телефон начинает себя замедлять, и красными, когда замедляет сильно (батарея — от 40 °C и от 45 °C).</string>
+    <string name="settings_temps_check">Показывать температуры</string>
+    <string name="settings_temps_on">Включены</string>
+    <string name="settings_temps_off">Выключены</string>
     <string name="touchpad_off">Снова управление касанием</string>
     <string name="launchpad_nothing">Ничего не найдено по запросу «%1$s»</string>
     <string name="wallpaper_title">Обои</string>
