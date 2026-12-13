@@ -35,6 +35,36 @@ class WindowsPrefixTest {
     }
 
     @Test
+    fun powerPointUsesOfficesRichEdit() {
+        // Wine bug 14980: PowerPoint closes itself with Wine's riched20.dll.
+        val reg = WindowsPrefix.registry()
+        assertTrue(reg, reg.contains(
+            "[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\POWERPNT.EXE\\DllOverrides]\r\n\"riched20\"=\"native,builtin\""))
+    }
+
+    @Test
+    fun officeProgramsSeeWindows7() {
+        // On "Windows 8.1+" Office 2010 assumes Aero glass: a black title bar without buttons.
+        val programs = WindowsPrefix.OFFICE_PROGRAMS
+        assertEquals(11, programs.size)
+        assertTrue(programs.containsAll(listOf("WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE")))
+        val reg = WindowsPrefix.registry()
+        for (name in programs) {
+            assertTrue(name, reg.contains("[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\$name]\r\n\"Version\"=\"win7\""))
+        }
+    }
+
+    @Test
+    fun noPrefixWideVersion() {
+        // A Windows 7 for the whole prefix would also reach games and VS Code.
+        var key = ""
+        for (line in WindowsPrefix.registry().split("\r\n")) {
+            if (line.startsWith("[")) key = line
+            if (line.startsWith("\"Version\"=")) assertTrue(key, key.contains("\\AppDefaults\\"))
+        }
+    }
+
+    @Test
     fun noPrefixNeedsNoImport() {
         assertFalse(WindowsPrefix.registryOutdated(rootfs))
     }

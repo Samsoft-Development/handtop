@@ -177,8 +177,14 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private var maximized = false
     private var fullscreen = false
 
-    override var wantsFullscreen = false
-        private set
+    /** Full screen and maximized: asked for (also before the window shows) and last sent. */
+    private val wishes = ToplevelWishes()
+    override val wantsFullscreen get() = wishes.wantsFullscreen
+    override val wantsMaximized get() = wishes.wantsMaximized
+    override fun showAs(restoring: Boolean) = wishes.showAs(restoring)
+    /** `set_fullscreen` is decided at the next commit, or a moment later, from the window's geometry then. */
+    private val fullscreenRequest = FullscreenRequest.Pending { delay, task -> later.postDelayed(task, delay) }
+    private val later = mainAsync()
 
     override fun dispatch(opcode: Int, r: MessageReader) {
         when (opcode) {
@@ -191,10 +197,11 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             6 -> { r.obj(); r.uint(); view?.startResize(r.uint()) } // resize(seat, serial, edges)
             7 -> { maxWidth = r.int(); maxHeight = r.int() }
             8 -> { minWidth = r.int(); minHeight = r.int() }
-            9 -> view?.setMaximized(true)
-            10 -> view?.setMaximized(false)
-            11 -> { r.obj(); fullscreenWanted(true) } // set_fullscreen(output): HandTop has one
-            12 -> fullscreenWanted(false)
+            // Also before the window shows (a program that remembers it was maximized): kept for the map.
+            9 -> { wishes.maximize(true); view?.setMaximized(true) }
+            10 -> { wishes.maximize(false); view?.setMaximized(false) }
+            11 -> { r.obj(); fullscreenRequest.request { decideFullscreen() } } // set_fullscreen(output): HandTop has one
+            12 -> unsetFullscreen()
             13 -> view?.minimize()
             else -> super.dispatch(opcode, r)
         }
@@ -207,6 +214,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             sendConfigure()
             return
         }
+        decideFullscreen()
         if (!mapped && configured && xdg.surface.bitmap != null) {
             mapped = true
             xdg.surface.enterOutputs()
@@ -236,9 +244,24 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         }
     }
 
-    private fun fullscreenWanted(wanted: Boolean) {
-        wantsFullscreen = wanted
-        view?.setFullscreen(wanted)
+    /** A pending `set_fullscreen`, decided by [FullscreenRequest] in pixels against the output. */
+    private fun decideFullscreen() {
+        val g = xdg.visibleGeometry()
+        val server = client.server
+        val outcome = fullscreenRequest.decide(g.width() * pixelScale, g.height() * pixelScale, server.outputWidth, server.outputHeight)
+            ?: return
+        wishes.fullscreenDecided(outcome)
+        when (outcome) {
+            FullscreenRequest.Outcome.FULLSCREEN -> view?.setFullscreen(true)
+            FullscreenRequest.Outcome.MAXIMIZE -> view?.setMaximized(true)
+            FullscreenRequest.Outcome.WAIT -> {}
+        }
+    }
+
+    private fun unsetFullscreen() {
+        fullscreenRequest.cancel()
+        wishes.unsetFullscreen()
+        view?.setFullscreen(false)
     }
 
     override fun requestState(width: Int, height: Int, activated: Boolean, maximized: Boolean, fullscreen: Boolean) {
@@ -250,6 +273,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         this.activated = activated
         this.maximized = maximized
         this.fullscreen = fullscreen
+        wishes.sent(maximized, fullscreen)
         if (initialConfigureSent) {
             sendConfigure()
             client.flush()
@@ -281,7 +305,10 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         client.server.host?.toplevelUnmapped(this)
     }
 
-    override fun destroyed() = unmap()
+    override fun destroyed() {
+        fullscreenRequest.cancel()
+        unmap()
+    }
 
     private companion object {
         const val STATE_MAXIMIZED = 1

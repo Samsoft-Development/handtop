@@ -18,6 +18,7 @@ need changes in the package itself. So HandTop builds its own package, like `han
 | box64 built on a newer glibc (Ubuntu 26.04: 2.43) must still run on Debian 13 (2.41). glibc 2.43 gave eight float math functions new symbol versions. | `box64-glibc-compat.h` is force-included and binds them to `GLIBC_2.17`. The script refuses any other symbol newer than 2.41. |
 | box64 0.4.4 wraps no `wl_data_source` listener. When the compositor asks Wine for the copied text (`send`), libwayland calls Wine's x86 handler as arm64 code, and the program dies of `SIGILL`. | `box64-wl-data-source.patch` adds the wrapper, like box64's own for `wl_data_offer`. Copied text then goes both ways between Windows and Linux programs (Wayland's `wl_data_device`). |
 | Wine's `ntdll.so` needs `libgcc_s.so.1` for x86_64, which box64 runs as x86 code rather than replacing it with the native one. Debian and Ubuntu have it in a cross-compiler package, Fedora has none. | The package brings Ubuntu's (`libgcc-s1-amd64-cross`, GCC 16, pinned) in `lib/x86_64`; `bin/wine` and `bin/wineserver` point `BOX64_LD_LIBRARY_PATH` there. |
+| Office's license service (`OSPPSVC.EXE`) crashes in about half of the runs: box64's dynarec sometimes mistranslates the code that its protection library decrypts into memory. Office's installer (`setup.exe`) completes only with safer dynarec settings. | `etc/box64rc` has per-program sections: the interpreter for the library's address range in `[OSPPSVC.EXE]`, safer flags and no call/ret optimisation in `[setup.exe]`. `bin/wine` points `BOX64_RCFILE` there unless the user set one; `~/.box64rc` still applies on top. |
 
 Windows windows use Wine's Wayland driver (`winewayland.drv`), because only there does text
 from the Android keyboard (any language) arrive. HandTop sets it in the prefix.
@@ -43,6 +44,7 @@ Publish the file as the project release `windows-<version>`, then put the size a
 
 `/opt/handtop-windows`:
 - `bin/box64`;
+- `etc/box64rc`: box64 settings for single Windows programs (Office);
 - `lib/x86_64/libgcc_s.so.1`;
 - `wine/` (Wine);
 - `bin/wine` and `bin/wineserver`: environment + box64;

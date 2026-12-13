@@ -1,0 +1,16 @@
+# box64 settings for single Windows programs. bin/wine points BOX64_RCFILE here.
+# Wine shows box64 each Windows program's .exe name, and that is how the sections match.
+# The user's own ~/.box64rc is still read after this file, and its values win.
+
+# Office's license service (Office 2010, 64-bit). Its protection library OSPPOBJS.DLL
+# decrypts code into memory and runs it. The library's preferred base is 0x6F000000; it was
+# seen at 0x7AFC0000. The dynarec sometimes mistranslates that code, and the service crashed
+# in about half of the runs (Office then says the product is not licensed). The interpreter
+# for this range went 11 of 11 at the same speed. Nothing else of the service lives there.
+[OSPPSVC.EXE]
+BOX64_NODYNAREC=0x60000000-0x80000000
+
+# Office's installer completes only with these two settings.
+[setup.exe]
+BOX64_DYNAREC_SAFEFLAGS=2
+BOX64_DYNAREC_CALLRET=0

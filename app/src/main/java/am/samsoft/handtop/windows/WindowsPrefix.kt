@@ -30,8 +30,18 @@ object WindowsPrefix {
         "Videos" to "Movies",
     )
 
+    /**
+     * Office's programs (2010 and later): Word, Excel, PowerPoint, Outlook, Access, Publisher,
+     * OneNote, InfoPath, SharePoint Workspace, Visio, Project. Wine matches `AppDefaults` by
+     * the file name, ignoring case.
+     */
+    val OFFICE_PROGRAMS = listOf(
+        "WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE", "OUTLOOK.EXE", "MSACCESS.EXE", "MSPUB.EXE",
+        "ONENOTE.EXE", "INFOPATH.EXE", "GROOVE.EXE", "VISIO.EXE", "WINPROJ.EXE",
+    )
+
     /** HandTop's settings for the prefix, for `regedit /S` (REGEDIT4, CRLF). */
-    fun registry(): String = listOf(
+    fun registry(): String = (listOf(
         "REGEDIT4",
         "",
         "[HKEY_CURRENT_USER\\Software\\Wine\\Drivers]",
@@ -42,6 +52,16 @@ object WindowsPrefix {
         "[HKEY_CURRENT_USER\\Software\\Wine\\Direct3D]",
         "\"VideoMemorySize\"=\"2048\"",
         "",
+        // Wine bug 14980: PowerPoint lays out text with CreateTextBoxLayout, which only Office's
+        // own RichEdit has; with Wine's it closes itself. Wine's stays the fallback.
+        "[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\POWERPNT.EXE\\DllOverrides]",
+        "\"riched20\"=\"native,builtin\"",
+        "",
+    ) + OFFICE_PROGRAMS.flatMap { name ->
+        // On "Windows 8.1 and later" Wine reports desktop composition, so Office 2010 assumes
+        // Aero glass: it paints a black title bar and leaves the window buttons to Windows.
+        listOf("[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\$name]", "\"Version\"=\"win7\"", "")
+    } + listOf(
         // Z: (the whole Linux system) stays usable for paths, but dialogs do not offer it.
         "[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer]",
         "\"NoDrives\"=dword:02000000",
@@ -52,7 +72,7 @@ object WindowsPrefix {
         "",
         "[-HKEY_LOCAL_MACHINE\\Software\\Wow6432Node\\$UNIX_ROOT_NAMESPACE]",
         "",
-    ).joinToString("\r\n")
+    )).joinToString("\r\n")
 
     /** The copy of [registry] last imported into the prefix: an update of HandTop may change it. */
     private const val IMPORTED = "$DIR/.handtop.reg"
