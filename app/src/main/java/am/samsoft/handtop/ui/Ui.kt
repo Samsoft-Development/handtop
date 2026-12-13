@@ -1,5 +1,6 @@
 package am.samsoft.handtop.ui
 
+import am.samsoft.handtop.shell.Heat
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -90,6 +91,15 @@ object Palette {
     val TASKBAR_TEXT: Int get() = Themes.current.colors.taskbarText
     val TASKBAR_TEXT_DIM: Int get() = Themes.current.colors.taskbarTextDim
     val TASKBAR_WARNING: Int get() = Themes.current.colors.taskbarWarning
+    val TASKBAR_HOT: Int get() = Themes.current.colors.taskbarHot
+    val TASKBAR_DANGER: Int get() = Themes.current.colors.taskbarDanger
+
+    /** The colour of a temperature on the taskbar. */
+    fun heatColor(heat: Heat): Int = when (heat) {
+        Heat.NORMAL -> TASKBAR_TEXT
+        Heat.WARNING -> TASKBAR_HOT
+        Heat.DANGER -> TASKBAR_DANGER
+    }
     val ON_ACCENT: Int get() = Themes.current.colors.onAccent
     val CHIP: Int get() = Themes.current.colors.chip
     val CARD: Int get() = Themes.current.colors.card

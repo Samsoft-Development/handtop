@@ -73,6 +73,8 @@ object ClassicTheme : Theme(
         titleGlyph = 0,
         onAccent = 0xFFFFFFFF.toInt(),
         taskbarWarning = 0xFFA00000.toInt(),
+        taskbarHot = 0xFF704000.toInt(),
+        taskbarDanger = 0xFFA00000.toInt(),
         noteText = 0xFF808080.toInt(),
     ),
 ) {

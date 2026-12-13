@@ -29,6 +29,10 @@
     <string name="status_battery">Battery %1$d%%</string>
     <string name="status_battery_charging">Battery %1$d%%, charging</string>
     <string name="status_battery_settings">Battery</string>
+    <string name="status_cpu_temp" translatable="false">CPU %1$d°</string>
+    <string name="status_batt_temp" translatable="false">BATT %1$d°</string>
+    <string name="status_cpu_temp_tip">Processor temperature (the hottest core)</string>
+    <string name="status_batt_temp_tip">Battery temperature</string>
     <string name="status_calendar">Calendar</string>
     <string name="status_notifications">Notifications: %1$d</string>
     <string name="notifications_title">Notifications</string>
@@ -187,6 +191,11 @@
     <string name="settings_linux_keys_check">Keys above the keyboard</string>
     <string name="settings_linux_keys_on">On</string>
     <string name="settings_linux_keys_off">Off</string>
+    <string name="settings_temps_title">Temperatures on the taskbar</string>
+    <string name="settings_temps_text">The processor\'s hottest core and the battery, in °C, next to the battery icon. They turn orange when the phone starts to slow itself down and red when it slows down a lot (the battery: from 40 °C and 45 °C).</string>
+    <string name="settings_temps_check">Show temperatures</string>
+    <string name="settings_temps_on">On</string>
+    <string name="settings_temps_off">Off</string>
     <string name="touchpad_off">Touch control again</string>
     <string name="launchpad_nothing">Nothing found for “%1$s”</string>
     <string name="wallpaper_title">Wallpaper</string>

@@ -144,6 +144,17 @@ class SettingsContent(
         LinuxKeysBar.setEnabled(context, !LinuxKeysBar.enabled(context))
         refreshTouchpad()
     }
+    private val temps = OnOff(
+        context,
+        checkLabel = context.getString(R.string.settings_temps_check),
+        statusOn = context.getString(R.string.settings_temps_on),
+        statusOff = context.getString(R.string.settings_temps_off),
+        turnOn = context.getString(R.string.settings_gpu_turn_on),
+        turnOff = context.getString(R.string.settings_gpu_turn_off),
+    ) {
+        TaskbarTemperatures.setEnabled(context, !TaskbarTemperatures.enabled(context))
+        refreshDesktop()
+    }
     private val restoreIconsButton = context.pushButton()
     private val desktopListener: () -> Unit = { refreshDesktop() }
     private val gpuButton = context.pushButton()
@@ -293,6 +304,11 @@ class SettingsContent(
             addView(group(R.string.settings_theme_title).apply {
                 addView(body(R.string.settings_theme_text))
                 addView(themeChoices(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpi(6) })
+            })
+            // The taskbar picks the change up at once (it listens to the setting).
+            addView(group(R.string.settings_temps_title).apply {
+                addView(body(R.string.settings_temps_text))
+                addView(temps)
             })
         }
 
@@ -585,6 +601,7 @@ class SettingsContent(
     private fun refreshDesktop() {
         wallpaperStatus.text = context.getString(R.string.settings_wallpaper_current, Wallpapers.name(context, Wallpapers.current(context)))
         restoreIconsButton.visibility = if (Shortcuts.missingBuiltIns(context).isNotEmpty()) View.VISIBLE else View.GONE
+        temps.set(TaskbarTemperatures.enabled(context))
     }
 
     /** What the GPU section says and offers: install progress, on/off, or why it does not apply. */

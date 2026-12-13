@@ -63,6 +63,8 @@ object ModernTheme : Theme(
         titleGlyph = 0,
         onAccent = 0xFFE6EAF2.toInt(),
         taskbarWarning = 0xFFFFB454.toInt(),
+        taskbarHot = 0xFFFFB454.toInt(),
+        taskbarDanger = 0xFFFF6B6B.toInt(),
         noteText = 0xFF8A94A8.toInt(),
     ),
 ) {
