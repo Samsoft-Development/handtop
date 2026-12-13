@@ -179,8 +179,11 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
 
     override var wantsFullscreen = false
         private set
-    override var wantsMaximized = false
-        private set
+    /** set_maximized / unset_maximized, also before the window shows. */
+    private var askedMaximized = false
+    /** A set_fullscreen that [FullscreenRequest] turned into maximized. */
+    private var fullscreenMaximized = false
+    override val wantsMaximized get() = askedMaximized || fullscreenMaximized
     /** `set_fullscreen` is decided at the next commit, from the window's geometry then. */
     private val fullscreenRequest = FullscreenRequest.Pending()
 
@@ -195,8 +198,9 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             6 -> { r.obj(); r.uint(); view?.startResize(r.uint()) } // resize(seat, serial, edges)
             7 -> { maxWidth = r.int(); maxHeight = r.int() }
             8 -> { minWidth = r.int(); minHeight = r.int() }
-            9 -> view?.setMaximized(true)
-            10 -> view?.setMaximized(false)
+            // Also before the window shows (a program that remembers it was maximized): kept for the map.
+            9 -> { askedMaximized = true; view?.setMaximized(true) }
+            10 -> { askedMaximized = false; fullscreenMaximized = false; view?.setMaximized(false) }
             11 -> { r.obj(); fullscreenRequest.request() } // set_fullscreen(output): HandTop has one
             12 -> unsetFullscreen()
             13 -> view?.minimize()
@@ -251,7 +255,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
                 view?.setFullscreen(true)
             }
             FullscreenRequest.Outcome.MAXIMIZE -> {
-                wantsMaximized = true
+                fullscreenMaximized = true
                 view?.setMaximized(true)
             }
             FullscreenRequest.Outcome.WAIT, null -> {}
@@ -261,7 +265,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private fun unsetFullscreen() {
         fullscreenRequest.cancel()
         wantsFullscreen = false
-        wantsMaximized = false
+        fullscreenMaximized = false
         view?.setFullscreen(false)
     }
 
