@@ -195,6 +195,22 @@ class ThemeTest {
     }
 
     @Test
+    fun hotColoursStandOutFromTheText() {
+        // On the phone Glossy's first pale pink (#FFD0D0) next to white read as white.
+        fun distance(a: Int, b: Int): Double {
+            val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+            val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+            val db = (a and 0xFF) - (b and 0xFF)
+            return Math.sqrt((dr * dr + dg * dg + db * db).toDouble())
+        }
+        for (t in listOf(ModernTheme, SoftTheme, ClassicTheme, GlossyTheme)) with(t.colors) {
+            assertTrue("${t.id.key} taskbarHot", distance(taskbarHot, taskbarText) >= 90.0)
+            assertTrue("${t.id.key} taskbarDanger", distance(taskbarDanger, taskbarText) >= 90.0)
+            assertTrue("${t.id.key} hot vs danger", distance(taskbarHot, taskbarDanger) >= 60.0) // Modern: 76, clearly orange vs red
+        }
+    }
+
+    @Test
     fun hotColoursDiffer() {
         for (t in listOf(ModernTheme, SoftTheme, ClassicTheme, GlossyTheme)) with(t.colors) {
             assertEquals(t.id.key, 3, setOf(taskbarText, taskbarHot, taskbarDanger).size)
@@ -271,7 +287,8 @@ class ThemeTest {
             assertReadable("onAccent", onAccent, accent)
             for (s in TASKBAR_STOPS + TRAY_STOPS) assertReadable("taskbarTextDim", taskbarTextDim, s)
             for (s in TASKBAR_STOPS) assertReadable("taskbarWarning", taskbarWarning, s)
-            // On this blue a red that reads at 4.5 : 1 is nearly white, so the hot labels (bold) keep 3 : 1.
+            // On this blue a red that reads at 4.5 : 1 is nearly white, too close to the usual white
+            // text to tell apart; a short coloured label next to it keeps 3 : 1.
             for (s in TASKBAR_STOPS + TRAY_STOPS) {
                 assertReadable("taskbarHot", taskbarHot, s, 3.0)
                 assertReadable("taskbarDanger", taskbarDanger, s, 3.0)

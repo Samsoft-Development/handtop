@@ -13,7 +13,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -304,11 +303,9 @@ class StatusArea(context: Context) : LinearLayout(context) {
         battGroup.visibility = visibleIf(shown && batt != null)
     }
 
-    /** A hot value is coloured and bold, so it reads on every theme's bar. */
     private fun setTemp(label: TextView, text: String, heat: Heat) {
         label.text = text
         label.setTextColor(Palette.heatColor(heat))
-        label.typeface = if (heat == Heat.NORMAL) Typeface.DEFAULT else Typeface.DEFAULT_BOLD
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

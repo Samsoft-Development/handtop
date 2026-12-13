@@ -70,8 +70,8 @@ object GlossyTheme : Theme(
         titleGlyph = 0xFFFFFFFF.toInt(),
         onAccent = 0xFFFFFFFF.toInt(),
         taskbarWarning = 0xFFFFF2B3.toInt(),
-        taskbarHot = 0xFFFFF2B3.toInt(),
-        taskbarDanger = 0xFFFFD0D0.toInt(),
+        taskbarHot = 0xFFFFCC33.toInt(),
+        taskbarDanger = 0xFFFFBABA.toInt(),
         noteText = 0xFF5F5B4E.toInt(),
     ),
 ) {
