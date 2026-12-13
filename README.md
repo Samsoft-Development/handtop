@@ -6,7 +6,7 @@
 No root required. For phones, tablets and external screens, with or without Samsung DeX.
 
 > [!WARNING]
-> **Early version — 0.6.1 alpha.** HandTop is young and changes fast, so expect rough edges,
+> **Early version — 0.7.0 alpha.** HandTop is young and changes fast, so expect rough edges,
 > bugs and things that will be reworked. So far it has been tested on one phone, a Samsung Galaxy
 > S24 Ultra (Snapdragon 8 Gen 3). Ideas and bug reports are welcome, see [Support](#support).
 
@@ -64,12 +64,12 @@ The games and their artwork belong to their owners.
 
 ## Install
 
-1. Download `handtop-0.6.1-alpha.apk` from [Releases](https://github.com/Samsoft-Development/handtop/releases).
+1. Download `handtop-0.7.0-alpha.apk` from [Releases](https://github.com/Samsoft-Development/handtop/releases).
 2. Open it on the phone. If Android asks, allow your browser or file manager to install apps.
 3. Start HandTop and tap **Linux Terminal**, choose a distribution and tap **Install**. Linux is
    downloaded (4–68 MB) and sets itself up in a few minutes.
 
-Coming from 0.5.0 or 0.6.0? 0.6.1 installs over it and keeps Linux, Windows programs and settings.
+Coming from 0.5.0 or 0.6.x? 0.7.0 installs over it and keeps Linux, Windows programs and settings.
 Coming from 0.4.1 or older? HandTop has had a new package name since 0.5.0, so it installs next
 to the old HandTop instead of over it: set up Linux in the new one, then remove the old one (see
 the [changelog](CHANGELOG.md)).
@@ -117,6 +117,9 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   look (Ctrl+Alt+G gives the mouse back, a click takes it again), sound about 0.1 s behind.
   Tested on DeX: AssaultCube, the Quake III Arena demo, Unreal Tournament (OldUnreal) and
   Trackmania Nations Forever
+- **Microsoft Office 2010** (your own disc and key): Word, Excel and PowerPoint install from the
+  disc image and open maximized above the taskbar, with Office's own title bar and their icons in
+  Start. Tested with Office 2010 Professional Plus SP2 on DeX
 - **Sound** from Linux apps (PulseAudio inside Linux, played by Android)
 - **GPU acceleration on Snapdragon** (Adreno): OpenGL 4.6, OpenGL ES 3.2 and Vulkan 1.4 through
   Mesa Turnip + Zink, shipped in the APK (see [native/mesa](native/mesa/README.md))
@@ -148,8 +151,9 @@ HandTop needs Android 8.0 or newer on a 64-bit ARM phone. GPU acceleration needs
   their frames through shared memory, so very light X11 scenes stop at a few hundred FPS.
 - Android 12 and newer may stop Linux processes in the background (the "phantom process killer").
   Settings → Android shows its status and how to turn it off.
-- Windows programs: games on DirectX 10/11/12 (DXVK), gamepads and Microsoft Office are not
-  there yet; games heavy on the CPU run slower under box64 (Trackmania Nations Forever: ~26 FPS); Alpine cannot run them (Wine for x86 needs glibc). x86 Linux programs (box64 on its
+- Windows programs: games on DirectX 10/11/12 (DXVK) and gamepads are not there yet. Office 2010
+  takes 1.5–2 minutes to start and does not install its updates; Office 2016 is not tested yet.
+  Games heavy on the CPU run slower under box64 (Trackmania Nations Forever: ~26 FPS); Alpine cannot run them (Wine for x86 needs glibc). x86 Linux programs (box64 on its
   own) are not offered yet.
 
 ## Support
@@ -173,7 +177,7 @@ The detailed plan and notes are in [docs/ROADMAP.md](docs/ROADMAP.md) (in Russia
 4. Xwayland ✔, clipboard ✔, sound ✔, file sharing
 5. GPU acceleration (Turnip + Zink on Snapdragon) ✔, frames without copying ✔ (Wayland), DeX polish
 6. Themes: Modern, Classic, Soft and Glossy ✔; a classic look for Linux programs (GTK / Qt / KDE) ✔
-7. Windows programs (box64 + Wine): programs and utilities ✔, older games ✔, Microsoft Office 2010/2016; gamepads
+7. Windows programs (box64 + Wine): programs and utilities ✔, older games ✔, Microsoft Office 2010 ✔, Office 2016; gamepads
 
 ## Building
 

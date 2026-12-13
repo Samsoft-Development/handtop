@@ -3,6 +3,28 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## 0.7.0 — 2026-12-13 · alpha
+
+### Changes
+
+- **Microsoft Office 2010.** Word, Excel and PowerPoint install from their disc (your own copy
+  and key) and work. Checked with Office 2010 Professional Plus SP2 in DeX: no license error,
+  documents save to the phone's folders, a program takes about 1.5–2 minutes to start. To get it,
+  update Windows programs support in Settings → Windows programs (about 81 MB).
+  - Office's license service no longer crashes: box64 now has settings for single programs, and
+    runs that service's licensing code without translating it.
+  - Office programs see Windows 7, so they show their own light title bar and buttons instead of
+    a black bar. PowerPoint no longer closes by itself.
+- **Windows above the taskbar.** A window whose frame reaches past the screen's edges, as
+  Office's maximized window does, is now maximized into the desktop instead of covering the
+  taskbar; games still get full screen. A window that asks to be maximized before it shows opens
+  maximized.
+
+### Fixes
+
+- In Start, a Windows program whose shortcut names an icon file that is missing (Office's point
+  into the installer's empty folder) shows the program's own icon.
+
 ## 0.6.1 — 2026-12-12 · alpha
 
 ### Fixes
