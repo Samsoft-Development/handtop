@@ -177,15 +177,14 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private var maximized = false
     private var fullscreen = false
 
-    override var wantsFullscreen = false
-        private set
-    /** set_maximized / unset_maximized, also before the window shows. */
-    private var askedMaximized = false
-    /** A set_fullscreen that [FullscreenRequest] turned into maximized. */
-    private var fullscreenMaximized = false
-    override val wantsMaximized get() = askedMaximized || fullscreenMaximized
-    /** `set_fullscreen` is decided at the next commit, from the window's geometry then. */
-    private val fullscreenRequest = FullscreenRequest.Pending()
+    /** Full screen and maximized: asked for (also before the window shows) and last sent. */
+    private val wishes = ToplevelWishes()
+    override val wantsFullscreen get() = wishes.wantsFullscreen
+    override val wantsMaximized get() = wishes.wantsMaximized
+    override fun showAs(restoring: Boolean) = wishes.showAs(restoring)
+    /** `set_fullscreen` is decided at the next commit, or a moment later, from the window's geometry then. */
+    private val fullscreenRequest = FullscreenRequest.Pending { delay, task -> later.postDelayed(task, delay) }
+    private val later = mainAsync()
 
     override fun dispatch(opcode: Int, r: MessageReader) {
         when (opcode) {
@@ -199,9 +198,9 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
             7 -> { maxWidth = r.int(); maxHeight = r.int() }
             8 -> { minWidth = r.int(); minHeight = r.int() }
             // Also before the window shows (a program that remembers it was maximized): kept for the map.
-            9 -> { askedMaximized = true; view?.setMaximized(true) }
-            10 -> { askedMaximized = false; fullscreenMaximized = false; view?.setMaximized(false) }
-            11 -> { r.obj(); fullscreenRequest.request() } // set_fullscreen(output): HandTop has one
+            9 -> { wishes.maximize(true); view?.setMaximized(true) }
+            10 -> { wishes.maximize(false); view?.setMaximized(false) }
+            11 -> { r.obj(); fullscreenRequest.request { decideFullscreen() } } // set_fullscreen(output): HandTop has one
             12 -> unsetFullscreen()
             13 -> view?.minimize()
             else -> super.dispatch(opcode, r)
@@ -249,23 +248,19 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
     private fun decideFullscreen() {
         val g = xdg.visibleGeometry()
         val server = client.server
-        when (fullscreenRequest.decide(g.width() * pixelScale, g.height() * pixelScale, server.outputWidth, server.outputHeight)) {
-            FullscreenRequest.Outcome.FULLSCREEN -> {
-                wantsFullscreen = true
-                view?.setFullscreen(true)
-            }
-            FullscreenRequest.Outcome.MAXIMIZE -> {
-                fullscreenMaximized = true
-                view?.setMaximized(true)
-            }
-            FullscreenRequest.Outcome.WAIT, null -> {}
+        val outcome = fullscreenRequest.decide(g.width() * pixelScale, g.height() * pixelScale, server.outputWidth, server.outputHeight)
+            ?: return
+        wishes.fullscreenDecided(outcome)
+        when (outcome) {
+            FullscreenRequest.Outcome.FULLSCREEN -> view?.setFullscreen(true)
+            FullscreenRequest.Outcome.MAXIMIZE -> view?.setMaximized(true)
+            FullscreenRequest.Outcome.WAIT -> {}
         }
     }
 
     private fun unsetFullscreen() {
         fullscreenRequest.cancel()
-        wantsFullscreen = false
-        fullscreenMaximized = false
+        wishes.unsetFullscreen()
         view?.setFullscreen(false)
     }
 
@@ -278,6 +273,7 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         this.activated = activated
         this.maximized = maximized
         this.fullscreen = fullscreen
+        wishes.sent(maximized, fullscreen)
         if (initialConfigureSent) {
             sendConfigure()
             client.flush()
@@ -309,7 +305,10 @@ class XdgToplevel(client: Client, id: Int, version: Int, val xdg: XdgSurface) :
         client.server.host?.toplevelUnmapped(this)
     }
 
-    override fun destroyed() = unmap()
+    override fun destroyed() {
+        fullscreenRequest.cancel()
+        unmap()
+    }
 
     private companion object {
         const val STATE_MAXIMIZED = 1

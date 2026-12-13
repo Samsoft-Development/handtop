@@ -36,6 +36,12 @@ interface Toplevel {
      */
     val wantsMaximized: Boolean get() = false
 
+    /**
+     * How the window shows when the host puts it on the desktop: at its map, what the program
+     * asked for; when the desktop is re-created ([restoring]), how the window was.
+     */
+    fun showAs(restoring: Boolean): ToplevelWishes.Show = ToplevelWishes.Show(wantsFullscreen, wantsMaximized)
+
     /** Window shown on the desktop; set by the host when it maps the toplevel. */
     var view: ToplevelView?
 

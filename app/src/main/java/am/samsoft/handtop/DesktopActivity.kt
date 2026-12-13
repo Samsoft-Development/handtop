@@ -354,7 +354,8 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         // Linux programs playing a video keep the screen on (Wayland idle inhibit, D-Bus).
         ScreenKeeper.onChange = { keepScreenOn(it) }
         keepScreenOn(ScreenKeeper.active)
-        wayland.mappedToplevels().forEach { toplevelMapped(it) }
+        // As they were: what the user did to them since they showed stays.
+        wayland.mappedToplevels().forEach { showToplevel(it, restoring = true) }
         // Re-created after changing the scale: keep the Settings window where the user was.
         if (savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN) == true) openSettings(onPage = true)
         // The music plays on through a theme change; its window comes back too.
@@ -720,7 +721,12 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
 
     // ---- Linux GUI windows (WaylandServer.Host) ----
 
-    override fun toplevelMapped(toplevel: Toplevel) {
+    override fun toplevelMapped(toplevel: Toplevel) = showToplevel(toplevel, restoring = false)
+
+    /** Puts [toplevel] on the desktop; [restoring]: again, after the desktop was re-created. */
+    private fun showToplevel(toplevel: Toplevel, restoring: Boolean) {
+        // Read before the window is added: adding it sends the program a new state.
+        val show = toplevel.showAs(restoring)
         if (area.windows.any { (it.content as? WaylandWindowContent)?.toplevel === toplevel }) return
         lateinit var window: DesktopWindow
         val control = object : WaylandWindowContent.WindowControl {
@@ -775,9 +781,9 @@ class DesktopActivity : Activity(), WaylandServer.Host, WidgetHost {
         val caret = if (window.helper) typingIn?.let { caretOnDesktop(it) } else null
         area.addWindow(window, g.width() * s, g.height() * s, parent, caret)
         // Asked for before the window showed (a game started full screen).
-        if (toplevel.wantsFullscreen) area.setFullscreen(window, true)
+        if (show.fullscreen) area.setFullscreen(window, true)
         // Asked to be maximized, or a framed window as big as the screen (Office): by the window's own rules.
-        else if (toplevel.wantsMaximized) control.setMaximized(true)
+        else if (show.maximized) control.setMaximized(true)
     }
 
     /** The caret shown in [window], in the desktop's pixels; null if it shows none. */
