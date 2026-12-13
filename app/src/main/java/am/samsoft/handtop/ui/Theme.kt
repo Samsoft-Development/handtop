@@ -91,6 +91,10 @@ class ThemeColors(
     val onAccent: Int,
     /** A warning on the taskbar itself (Linux setup failed). */
     val taskbarWarning: Int,
+    /** A temperature on the taskbar: getting hot (the phone starts to slow itself down). */
+    val taskbarHot: Int,
+    /** A temperature on the taskbar: too hot. */
+    val taskbarDanger: Int,
     /** The quieter second line under a choice, and a field's hint, in the classic controls. */
     val noteText: Int,
 )

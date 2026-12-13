@@ -186,6 +186,22 @@ class ThemeTest {
     }
 
     @Test
+    fun hotColoursReadOnTheBar() {
+        // Temperatures on the taskbar: getting hot, too hot (Glossy: at every stop, below).
+        for (t in listOf(ModernTheme, SoftTheme, ClassicTheme)) with(t.colors) {
+            assertReadable("${t.id.key} taskbarHot", taskbarHot, taskbar)
+            assertReadable("${t.id.key} taskbarDanger", taskbarDanger, taskbar)
+        }
+    }
+
+    @Test
+    fun hotColoursDiffer() {
+        for (t in listOf(ModernTheme, SoftTheme, ClassicTheme, GlossyTheme)) with(t.colors) {
+            assertEquals(t.id.key, 3, setOf(taskbarText, taskbarHot, taskbarDanger).size)
+        }
+    }
+
+    @Test
     fun softFeedbackShowsOnTheDarkBar() = with(SoftTheme) {
         // Hover and press on the taskbar and the wallpaper: light, not the light base's dark ripple.
         assertTrue(contrast(over(FEEDBACK_HOVER, colors.taskbar), over(colors.taskbar, 0xFF000000.toInt())) >= 1.2)
@@ -255,6 +271,11 @@ class ThemeTest {
             assertReadable("onAccent", onAccent, accent)
             for (s in TASKBAR_STOPS + TRAY_STOPS) assertReadable("taskbarTextDim", taskbarTextDim, s)
             for (s in TASKBAR_STOPS) assertReadable("taskbarWarning", taskbarWarning, s)
+            // On this blue a red that reads at 4.5 : 1 is nearly white, so the hot labels (bold) keep 3 : 1.
+            for (s in TASKBAR_STOPS + TRAY_STOPS) {
+                assertReadable("taskbarHot", taskbarHot, s, 3.0)
+                assertReadable("taskbarDanger", taskbarDanger, s, 3.0)
+            }
             for (bg in listOf(windowBg, field)) assertReadable("noteText", noteText, bg)
             assertReadable("keyOn", keyOn, keyBarBg)
         }

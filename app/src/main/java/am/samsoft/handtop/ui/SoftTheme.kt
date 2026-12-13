@@ -68,6 +68,8 @@ object SoftTheme : Theme(
         titleGlyph = 0,
         onAccent = 0xFFFFFFFF.toInt(),
         taskbarWarning = 0xFFFFB454.toInt(),
+        taskbarHot = 0xFFFFB454.toInt(),
+        taskbarDanger = 0xFFFF6B6B.toInt(),
         noteText = 0xFF6A6A6F.toInt(),
     ),
 ) {
