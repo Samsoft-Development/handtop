@@ -3,6 +3,17 @@
 What changed in each version of HandTop. 0.3.0 is the first version published as an APK; the
 dates of the earlier ones are when they were finished.
 
+## 0.7.1 — 2026-12-14 · alpha
+
+### Changes
+
+- **Temperatures on the taskbar.** `CPU 44°  BATT 22°` next to the battery icon: the
+  processor's hottest core and the battery, in °C. The processor's value turns orange when
+  Android starts to slow the phone down to cool it and red when it slows it down a lot (Android
+  10 and newer); the battery's turns orange from 40 °C and red from 45 °C. A tap opens Android's
+  battery settings; Settings → Desktop turns them off. Where a phone doesn't let apps read the
+  processor's sensors, only the battery is shown.
+
 ## 0.7.0 — 2026-12-13 · alpha
 
 ### Changes
