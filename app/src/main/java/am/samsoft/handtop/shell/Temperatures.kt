@@ -59,6 +59,14 @@ object Temperatures {
         else -> Heat.NORMAL
     }
 
+    /**
+     * Whether the processor's temperature is read now: only while the taskbar can be seen — its
+     * window on screen, the taskbar itself not hidden (a full-screen program, the on-screen
+     * keyboard), not in portrait mode — and the setting is on.
+     */
+    fun pollCpu(attached: Boolean, windowVisible: Boolean, shown: Boolean, enabled: Boolean, compact: Boolean): Boolean =
+        attached && windowVisible && shown && enabled && !compact
+
     /** Whole degrees for the label, rounded half up. */
     fun degrees(celsius: Double): Int = floor(celsius + 0.5).toInt()
 }

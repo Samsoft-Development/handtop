@@ -65,6 +65,16 @@ class TemperaturesTest {
         assertEquals(-2, Temperatures.degrees(-2.5))
     }
 
+    @Test fun hiddenTaskbarDoesNotPoll() {
+        // A full-screen program or the on-screen keyboard hides the taskbar in a visible window.
+        assertFalse(Temperatures.pollCpu(attached = true, windowVisible = true, shown = false, enabled = true, compact = false))
+        assertTrue(Temperatures.pollCpu(attached = true, windowVisible = true, shown = true, enabled = true, compact = false))
+        assertFalse(Temperatures.pollCpu(attached = false, windowVisible = true, shown = true, enabled = true, compact = false))
+        assertFalse(Temperatures.pollCpu(attached = true, windowVisible = false, shown = true, enabled = true, compact = false))
+        assertFalse(Temperatures.pollCpu(attached = true, windowVisible = true, shown = true, enabled = false, compact = false))
+        assertFalse(Temperatures.pollCpu(attached = true, windowVisible = true, shown = true, enabled = true, compact = true))
+    }
+
     @Test fun hottestCpuZoneWins() {
         zone(0, "aoss-0", "24100"); zone(1, "cpuss-0", "27200"); zone(2, "cpu-2-1-1", "37400"); zone(3, "battery", "60000")
         val z = ThermalZones(tmp.root)

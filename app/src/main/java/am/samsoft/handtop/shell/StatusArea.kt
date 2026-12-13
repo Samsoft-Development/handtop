@@ -240,6 +240,12 @@ class StatusArea(context: Context) : LinearLayout(context) {
         updateTempPolling()
     }
 
+    /** The taskbar hides for a full-screen program and the on-screen keyboard. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        updateTempPolling()
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun listenThermalStatus() {
         val pm = power ?: return
@@ -267,7 +273,7 @@ class StatusArea(context: Context) : LinearLayout(context) {
 
     /** Reads the processor's temperature only while it can be seen. */
     private fun updateTempPolling() {
-        val want = attached && windowVisibility == VISIBLE && tempsOn && !compact
+        val want = Temperatures.pollCpu(attached, windowVisibility == VISIBLE, isShown, tempsOn, compact)
         if (want == (tempThread != null)) return
         if (!want) {
             tempThread?.quit()
